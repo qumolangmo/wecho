@@ -19,9 +19,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
-import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── FDN Reverb ──
 final fdnReverbEffect = EffectDesc(
@@ -31,13 +29,13 @@ final fdnReverbEffect = EffectDesc(
   description: (l10n) => l10n.reverbDesc,
   enabledId: ParamID.reverbEffectEnabled,
   params: [
-    EffectParam(ParamID.reverbEffectMix, l10nReverbMix, 0, 1, 100),
-    EffectParam(ParamID.reverbEffectRoomSize, l10nReverbRoomSize, 0, 1, 100),
-    EffectParam(ParamID.reverbEffectDamping, l10nReverbDamping, 0, 1, 100),
-    EffectParam(ParamID.reverbEffectStereoWidth, l10nReverbStereoWidth, 0.1, 2, 190),
-    EffectParam(ParamID.reverbEffectModDepth, l10nReverbModDepth, 0, 1, 100),
-    EffectParam(ParamID.reverbEffectModFreq, l10nReverbModFreq, 0.1, 5, 49),
-    EffectParam(ParamID.reverbEffectPreDelay, l10nReverbPreDelay, 0, 60, 60,
+    EffectParam(ParamID.reverbEffectMix, (l10n) => l10n.reverbMix, 0, 1, 100),
+    EffectParam(ParamID.reverbEffectRoomSize, (l10n) => l10n.reverbRoomSize, 0, 1, 100),
+    EffectParam(ParamID.reverbEffectDamping, (l10n) => l10n.reverbDamping, 0, 1, 100),
+    EffectParam(ParamID.reverbEffectStereoWidth, (l10n) => l10n.reverbStereoWidth, 0.1, 2, 190),
+    EffectParam(ParamID.reverbEffectModDepth, (l10n) => l10n.reverbModDepth, 0, 1, 100),
+    EffectParam(ParamID.reverbEffectModFreq, (l10n) => l10n.reverbModFreq, 0.1, 5, 49),
+    EffectParam(ParamID.reverbEffectPreDelay, (l10n) => l10n.reverbPreDelay, 0, 60, 60,
         unit: 'ms', isInt: true, showDivider: false),
   ],
   subtitle: (vm, l10n) => vm.get<double>(ParamID.reverbEffectMix).toStringAsFixed(2),

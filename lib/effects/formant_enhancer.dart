@@ -17,11 +17,8 @@
 
 import 'package:flutter/material.dart';
 
-import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
-import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Formant Enhancer ──
 final formantEnhancerEffect = EffectDesc(
@@ -31,10 +28,10 @@ final formantEnhancerEffect = EffectDesc(
   description: (l10n) => l10n.formantDesc,
   enabledId: ParamID.formantEffectEnabled,
   params: [
-    EffectParam(ParamID.formantEffectGain, l10nGain, 0, 12, 120, unit: 'dB'),
-    EffectParam(ParamID.formantEffectQ, l10nPeakWidth, 0.5, 5, 45,
+    EffectParam(ParamID.formantEffectGain, (l10n) => l10n.gain, 0, 12, 120, unit: 'dB'),
+    EffectParam(ParamID.formantEffectQ, (l10n) => l10n.formantPeakWidth, 0.5, 5, 45,
         showDivider: false),
-    EffectParam(ParamID.formantEffectHarmonics, l10nHarmonics, 1, 6, 5,
+    EffectParam(ParamID.formantEffectHarmonics, (l10n) => l10n.harmonics, 1, 6, 5,
         isInt: true, showDivider: false),
   ],
   subtitle: (vm, l10n) =>

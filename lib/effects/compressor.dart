@@ -21,7 +21,6 @@ import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
 import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Compressor ──
 final compressorEffect = EffectDesc(
@@ -31,15 +30,15 @@ final compressorEffect = EffectDesc(
   description: (l10n) => l10n.compressorDesc,
   enabledId: ParamID.compressorEffectEnabled,
   params: [
-    EffectParam(ParamID.compressorEffectThreshold, l10nThreshold, -30, 0, 30,
+    EffectParam(ParamID.compressorEffectThreshold, (l10n) => l10n.compressorThreshold, -30, 0, 30,
         unit: 'dB', isInt: true),
-    EffectParam(ParamID.compressorEffectAttack, l10nAttack, 1, 100, 99,
+    EffectParam(ParamID.compressorEffectAttack, (l10n) => l10n.compressorAttack, 1, 100, 99,
         unit: 'ms', isInt: true),
-    EffectParam(ParamID.compressorEffectRelease, l10nRelease, 1, 1000, 999,
+    EffectParam(ParamID.compressorEffectRelease, (l10n) => l10n.compressorRelease, 1, 1000, 999,
         unit: 'ms', isInt: true),
-    EffectParam(ParamID.compressorEffectRatio, l10nRatio, 1, 10, 100,
+    EffectParam(ParamID.compressorEffectRatio, (l10n) => l10n.compressorRatio, 1, 10, 100,
         isInt: true),
-    EffectParam(ParamID.compressorEffectMakeupGain, l10nMakeupGain, 0, 15, 15,
+    EffectParam(ParamID.compressorEffectMakeupGain, (l10n) => l10n.compressorMakeupGain, 0, 15, 15,
         unit: 'dB', isInt: true, showDivider: false),
   ],
   subtitle: (DSPControllerViewModel vm, AppLocalizations l10n) =>

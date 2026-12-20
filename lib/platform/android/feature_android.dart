@@ -86,6 +86,12 @@ class FeatureAndroid {
 
   // ── power saving / recents exclusion ──────────────────────────────────
 
+  /// Requests the Shizuku permission needed by the DSP service.
+  Future<void> requestShizukuPermission() async {
+    await _channel.invokeMethod('requestShizukuPermission');
+    _notify();
+  }
+
   Future<void> setPowerSaving(bool enabled) async {
     powerSaving = enabled;
     await _channel.invokeMethod('setPowerSaving', enabled);

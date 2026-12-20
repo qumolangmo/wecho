@@ -20,7 +20,6 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Channel Balance ──
 final channelBalanceEffect = EffectDesc(
@@ -29,7 +28,7 @@ final channelBalanceEffect = EffectDesc(
   title: _title,
   description: _desc,
   params: [
-    EffectParam(ParamID.balanceEffectBalance, noLabel, -6, 6, -1, unit: 'dB'),
+    EffectParam(ParamID.balanceEffectBalance, (l10n) => '', -6, 6, -1, unit: 'dB'),
   ],
 );
 

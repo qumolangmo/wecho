@@ -19,7 +19,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/audio_config.dart';
-import '../../models/dsp_platform_bridge.dart';
 import '../../view_models/dsp_controller_view_model.dart';
 import '../wcpi.dart';
 import 'dsp_controller_windows.dart';
@@ -34,6 +33,10 @@ class WcpiWindows extends WCPI {
 
   @override
   WcpiTransport get transport => WcpiTransport.pipeServer;
+
+  @override
+  void installEventDispatcher(DspNativeCallbacks callbacks) =>
+      installNativeEventDispatcher(_bridge, callbacks);
 
   // getProcessingLatency / getCurrentOutput / getAudioFormat: not implemented
   // on Windows yet — base-class defaults apply.
@@ -63,6 +66,59 @@ class WcpiWindows extends WCPI {
   }
 
   @override
+  Future<bool> setMasterEnabled(bool enabled) async {
+    try {
+      await _bridge.invokeMethod('setMasterEnabled', enabled);
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> reloadConfig(String deviceKey) async {
+    try {
+      await _bridge.invokeMethod('reloadConfig', {'device': deviceKey});
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<String?> readAssetFile(String relPath) async {
+    try {
+      return await _bridge
+          .invokeMethod<String>('readAssetFile', {'relPath': relPath});
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> getAppVersion() async {
+    try {
+      return await _bridge.invokeMethod<String>('getAppVersion');
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<List<dynamic>>?> getLogs(List<String> tags, int maxCount) async {
+    try {
+      final result = await _bridge.invokeMethod<List>(
+          'getLogs', {'tags': tags, 'maxCount': maxCount});
+      if (result == null) return null;
+      return result.map((e) => (e as List).toList()).toList();
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  // setAutoOutputSwitch: Android-only concept, base-class no-op applies.
+
+  @override
   Future<void> init(DSPControllerViewModel viewModel) async {
     // Push the full config snapshot to the APO so the native side starts in
     // sync with the persisted config. dspEnabled is excluded because it is
@@ -83,6 +139,5 @@ class WcpiWindows extends WCPI {
       DspControllerWindows(viewModel: viewModel);
 
   // TODO(wcpi): recv — script compile errors currently reach the view model
-  // through DspNativeCallbacks/installNativeEventDispatcher; expose them as
-  // WCPI streams without installing a second handler on the same channel.
+  // through DspNativeCallbacks; expose them as WCPI streams.
 }

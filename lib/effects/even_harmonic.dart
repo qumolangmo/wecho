@@ -17,11 +17,8 @@
 
 import 'package:flutter/material.dart';
 
-import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
-import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Even Harmonic / Nice ──
 final evenHarmonicEffect = EffectDesc(
@@ -31,9 +28,9 @@ final evenHarmonicEffect = EffectDesc(
   description: (l10n) => l10n.niceDesc,
   enabledId: ParamID.evenHarmonicEffectEnabled,
   params: [
-    EffectParam(ParamID.evenHarmonicEffectBase, l10nNiceBase, 0, 1, 100),
-    EffectParam(ParamID.evenHarmonicEffectWarm, l10nNiceWarm, 0, 1, 100),
-    EffectParam(ParamID.evenHarmonicEffectSugar, l10nNiceSugar, 0, 1, 100,
+    EffectParam(ParamID.evenHarmonicEffectBase, (l10n) => l10n.niceBase, 0, 1, 100),
+    EffectParam(ParamID.evenHarmonicEffectWarm, (l10n) => l10n.niceWarm, 0, 1, 100),
+    EffectParam(ParamID.evenHarmonicEffectSugar, (l10n) => l10n.niceSugar, 0, 1, 100,
         showDivider: false),
   ],
   subtitle: (vm, l10n) =>

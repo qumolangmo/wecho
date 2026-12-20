@@ -17,11 +17,8 @@
 
 import 'package:flutter/material.dart';
 
-import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
-import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Clarity ──
 final clarityEffect = EffectDesc(
@@ -31,7 +28,7 @@ final clarityEffect = EffectDesc(
   description: (l10n) => l10n.highFrequencyGainDesc,
   enabledId: ParamID.clarityEffectEnabled,
   params: [
-    EffectParam(ParamID.clarityEffectGain, l10nGain, 0, 15, 15,
+    EffectParam(ParamID.clarityEffectGain, (l10n) => l10n.gain, 0, 15, 15,
         isInt: true, showDivider: false),
   ],
   subtitle: (vm, l10n) => '${vm.get<int>(ParamID.clarityEffectGain)}',

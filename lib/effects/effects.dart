@@ -18,7 +18,6 @@
 import 'package:flutter/material.dart';
 
 import '../models/audio_config.dart';
-import '../view_models/dsp_controller_view_model.dart';
 import 'bass_boost.dart';
 import 'bass_resonator.dart';
 import 'channel_balance.dart';

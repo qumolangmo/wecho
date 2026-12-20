@@ -17,11 +17,8 @@
 
 import 'package:flutter/material.dart';
 
-import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
-import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Low Cut ──
 final lowCutEffect = EffectDesc(
@@ -31,7 +28,7 @@ final lowCutEffect = EffectDesc(
   description: (l10n) => l10n.lowcatDesc,
   enabledId: ParamID.lowcatEffectEnabled,
   params: [
-    EffectParam(ParamID.lowcatEffectCutoffFrequency, l10nCutoffFrequency,
+    EffectParam(ParamID.lowcatEffectCutoffFrequency, (l10n) => l10n.cutoffFrequency,
         20, 300, 280, unit: 'Hz', isInt: true, showDivider: false),
   ],
   subtitle: (vm, l10n) =>

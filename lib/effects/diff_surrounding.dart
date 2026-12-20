@@ -17,11 +17,8 @@
 
 import 'package:flutter/material.dart';
 
-import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
-import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Diff Surrounding ──
 final diffSurroundingEffect = EffectDesc(
@@ -31,7 +28,7 @@ final diffSurroundingEffect = EffectDesc(
   description: (l10n) => l10n.diffSurroundingEffectDesc,
   enabledId: ParamID.diffSurroundingEffectEnabled,
   params: [
-    EffectParam(ParamID.diffSurroundingEffectDelayMs, l10nDelayMs, 0, 20, 20,
+    EffectParam(ParamID.diffSurroundingEffectDelayMs, (l10n) => l10n.delayMs, 0, 20, 20,
         unit: 'ms', isInt: true, showDivider: false),
   ],
   subtitle: (vm, l10n) => '${vm.get<int>(ParamID.diffSurroundingEffectDelayMs)}',

@@ -20,7 +20,6 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Global Gain ──
 final globalGainEffect = EffectDesc(
@@ -29,7 +28,7 @@ final globalGainEffect = EffectDesc(
   title: _title,
   description: _desc,
   params: [
-    EffectParam(ParamID.gainEffectGain, noLabel, -15, 9, -1, unit: 'dB'),
+    EffectParam(ParamID.gainEffectGain, (l10n) => '', -15, 9, -1, unit: 'dB'),
   ],
 );
 

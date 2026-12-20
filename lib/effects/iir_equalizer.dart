@@ -18,7 +18,6 @@
 import 'package:flutter/material.dart';
 
 import '../components/graphic_eq_panel.dart';
-import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
 import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';

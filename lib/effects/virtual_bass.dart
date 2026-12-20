@@ -17,11 +17,8 @@
 
 import 'package:flutter/material.dart';
 
-import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
-import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Virtual Bass ──
 final virtualBassEffect = EffectDesc(
@@ -32,13 +29,13 @@ final virtualBassEffect = EffectDesc(
   enabledId: ParamID.virtualbassEffectEnabled,
   params: [
     EffectParam(ParamID.virtualbassEffectEnvelopeRate,
-        l10nVirtualBassEnvelopeRate, 5, 150, 145, unit: 'Hz', isInt: true),
-    EffectParam(ParamID.virtualbassEffectMidGain, l10nVirtualBassMidGain,
+        (l10n) => l10n.virtualBassEnvelopeRate, 5, 150, 145, unit: 'Hz', isInt: true),
+    EffectParam(ParamID.virtualbassEffectMidGain, (l10n) => l10n.virtualBassMidGain,
         0, 1, 100),
-    EffectParam(ParamID.virtualbassEffectHighGain, l10nVirtualBassHighGain,
+    EffectParam(ParamID.virtualbassEffectHighGain, (l10n) => l10n.virtualBassHighGain,
         0, 1, 100),
     EffectParam(ParamID.virtualbassEffectHarmonicGain,
-        l10nVirtualBassHarmonicGain, 0, 2, 200, showDivider: false),
+        (l10n) => l10n.virtualBassHarmonicGain, 0, 2, 200, showDivider: false),
   ],
   subtitle: (vm, l10n) =>
       '${vm.get<int>(ParamID.virtualbassEffectEnvelopeRate)} Hz',

@@ -17,11 +17,8 @@
 
 import 'package:flutter/material.dart';
 
-import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
-import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Bass Resonator ──
 final bassResonatorEffect = EffectDesc(
@@ -31,12 +28,12 @@ final bassResonatorEffect = EffectDesc(
   description: (l10n) => l10n.bassResonatorDesc,
   enabledId: ParamID.bassResonatorEffectEnabled,
   params: [
-    EffectParam(ParamID.bassResonatorEffectHighGain, l10nHighGain, -6, 6, 120,
+    EffectParam(ParamID.bassResonatorEffectHighGain, (l10n) => l10n.highGain, -6, 6, 120,
         unit: 'dB'),
-    EffectParam(ParamID.bassResonatorEffectGain, l10nCenterGain, 0, 1, 100),
-    EffectParam(ParamID.bassResonatorEffectCenterFreq, l10nCenterFreq, 20, 200,
+    EffectParam(ParamID.bassResonatorEffectGain, (l10n) => l10n.centerGain, 0, 1, 100),
+    EffectParam(ParamID.bassResonatorEffectCenterFreq, (l10n) => l10n.centerFreq, 20, 200,
         180, unit: 'Hz'),
-    EffectParam(ParamID.bassResonatorEffectQ, l10nQ, 0.8, 3.0, 220,
+    EffectParam(ParamID.bassResonatorEffectQ, (l10n) => l10n.q, 0.8, 3.0, 220,
         showDivider: false),
   ],
   subtitle: (vm, l10n) =>

@@ -15,17 +15,15 @@
 /// You should have received a copy of the GNU General Public License
 /// along with Wecho.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:dartz/dartz.dart';
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 import '../models/audio_config.dart';
 import '../models/config_manager.dart';
-import '../models/dsp_platform_bridge.dart';
 import '../effects/effects.dart';
+import '../platform/wcpi.dart';
 import '../platform/android/feature_android.dart';
 import '../platform/android/wcpi_android.dart';
 import '../platform/windows/wcpi_windows.dart';
@@ -69,7 +67,9 @@ class DSPControllerViewModel {
   /// forwarded through the same listener chain as the view model's own.
   late final FeatureAndroid androidFeature;
 
-  late DspPlatformBridge _channel;
+  /// Platform WCPI implementation; owns every Flutter+native coupled call
+  /// (invoke transport and the native -> Dart event dispatcher).
+  late WCPI _wcpi;
 
   late SharedPreferences _prefs;
   late ConfigManager _configManager;
@@ -122,10 +122,11 @@ class DSPControllerViewModel {
   }
 
   Future<void> _initialize() async {
-    _channel = DspPlatformBridge();
-    // Native -> Dart events; the table/dispatcher live in the bridge file.
-    installNativeEventDispatcher(
-      _channel,
+    // Native-coupled (Flutter + native) invokes go through WCPI; this class
+    // keeps only the Flutter-side state and persistence.
+    _wcpi = Platform.isWindows ? WcpiWindows() : WcpiAndroid();
+    // Native -> Dart events (recv); the dispatcher lives in wcpi.dart.
+    _wcpi.installEventDispatcher(
       DspNativeCallbacks(
         onCaptureStatusChanged: (capturing) {
           isCapturing = capturing;
@@ -152,14 +153,7 @@ class DSPControllerViewModel {
 
     await _loadSettings();
 
-
-    if (Platform.isWindows) {
-      await WcpiWindows().init(this);
-    }
-
-    if (Platform.isAndroid) {
-      await WcpiAndroid().init(this);
-    }
+    await _wcpi.init(this);
 
     _initCompleter.complete();
   }
@@ -218,35 +212,8 @@ class DSPControllerViewModel {
 
   T get<T>(ParamID id) => _config[id] as T;
 
-  Future<List<double>?> getDeviceSimulationFreqResponse() async {
-    try {
-      final result = await _channel.invokeMethod<dynamic>('getDeviceSimulationFreqResponse');
-      if (result == null) return null;
-      return (result as List).cast<num>().map((e) => e.toDouble()).toList();
-    } on PlatformException {
-      return null;
-    }
-  }
-
-  Future<Either<AppError, void>> _invokeMethod(String method, [dynamic arguments]) async {
-    try {
-      await _channel.invokeMethod(method, arguments);
-      return const Right(null);
-    } on PlatformException catch (e) {
-      return Left(AppError(e.message ?? 'Unknown error'));
-    }
-  }
-
-  Future<Either<AppError, T>> _invokeMethodWithResult<T>(String method, [dynamic arguments]) async {
-    try {
-      final result = await _channel.invokeMethod(method, arguments);
-      return Right(result as T);
-    } on PlatformException catch (e) {
-      return Left(AppError(e.message ?? 'Unknown error'));
-    } catch (_) {
-      return Left(AppError('$method not available on this platform'));
-    }
-  }
+  Future<List<double>?> getDeviceSimulationFreqResponse() =>
+      _wcpi.getDeviceSimulationFreqResponse();
 
   /// 1 Hz latency poll feeding the header readout. Called by WcpiAndroid
   /// during platform init; stopped in dispose.
@@ -258,16 +225,13 @@ class DSPControllerViewModel {
   }
 
   Future<void> _pollLatency() async {
-    final result = await _invokeMethodWithResult<double>('getProcessingLatency');
-    result.fold(
-      (_) {},
-      (latency) {
-        processingLatencyMs = latency;
-        // Local update only: the header listens to this notifier. A full-page
-        // onStateChanged here rebuilt every effect card every second.
-        latencyNotifier.value = latency;
-      },
-    );
+    final latency = await _wcpi.getProcessingLatency();
+    if (latency != null) {
+      processingLatencyMs = latency;
+      // Local update only: the header listens to this notifier. A full-page
+      // onStateChanged here rebuilt every effect card every second.
+      latencyNotifier.value = latency;
+    }
   }
 
   void _stopPolling() {
@@ -510,27 +474,16 @@ class DSPControllerViewModel {
 
 
 
-  Future<void> requestShizukuPermission() async {
-    await _invokeMethod('requestShizukuPermission');
-    _notifyStateListeners();
-  }
-
   Future<void> _fetchCaptureStatus() async {
-    final result = await _invokeMethodWithResult<bool>('getCaptureStatus');
-    result.fold(
-      (_) {},
-      (capturing) {
-        isCapturing = capturing;
-        _notifyStateListeners();
-      },
-    );
+    isCapturing = await androidFeature.getCaptureStatus();
+    _notifyStateListeners();
   }
 
   Future<void> setAutoOutputSwitch(bool enabled) async {
     autoOutputSwitch = enabled;
     await _prefs.setBool('autoOutputSwitch', enabled);
     await _configManager.setAutoOutputSwitch(enabled);
-    await _invokeMethod('setAutoOutputSwitch', enabled);
+    await _wcpi.setAutoOutputSwitch(enabled);
     if (enabled) {
       await _fetchAutoOutput();
     } else {
@@ -544,32 +497,21 @@ class DSPControllerViewModel {
       _config = _configManager.loadConfig('disabled');
       _loadCurrentScriptParams();
       await _saveSettings();
-      await _invokeMethod('reloadConfig', {'device': currentDeviceKey});
+      await _wcpi.reloadConfig(currentDeviceKey);
       onOutputModeChanged?.call(currentDeviceKey);
     }
     _notifyStateListeners();
   }
 
-  Future<void> setPowerSaving(bool enabled) async {
-    await androidFeature.setPowerSaving(enabled);
-  }
-
-  Future<void> setShowInTaskManager(bool enabled) async {
-    await androidFeature.setShowInTaskManager(enabled);
-  }
-
   Future<void> _fetchAutoOutput() async {
-    final result = await _invokeMethodWithResult<String>('getAutoOutput');
-    await result.fold<Future<void>>(
-      (_) async {},
-      (device) async {
-        currentAudioOutput = device;
-        if (autoOutputSwitch) {
-          await _configManager.updateOutputDevice(device);
-        }
-        _notifyStateListeners();
-      },
-    );
+    final device = await _wcpi.getCurrentOutput();
+    if (device != null) {
+      currentAudioOutput = device;
+      if (autoOutputSwitch) {
+        await _configManager.updateOutputDevice(device);
+      }
+      _notifyStateListeners();
+    }
   }
 
   Future<void> updateOutputDevice(String device) async {
@@ -578,9 +520,9 @@ class DSPControllerViewModel {
 
   Future<void> toggleCapture() async {
     if (!isCapturing) {
-      await _invokeMethod('startCapture');
+      await androidFeature.startCapture();
     } else {
-      await _invokeMethod('stopCapture');
+      await androidFeature.stopCapture();
     }
   }
 
@@ -591,7 +533,7 @@ class DSPControllerViewModel {
     await _fetchCaptureStatus();
 
     if (!isCapturing) {
-      await _invokeMethod('startCapture');
+      await androidFeature.startCapture();
     }
   }
 
@@ -607,35 +549,26 @@ class DSPControllerViewModel {
     debugPrint('[EffectParam] set $name = '
         '${value is List<ScriptParam> ? '${value.length} params' : value}'
         '${initialize ? ' (init)' : ''}');
-    final result = await _invokeMethod('setEffectParam', {'paramId': paramId, 'value': finalValue, 'initialize': initialize});
-    result.fold(
-      (err) => debugPrint('[EffectParam] FAILED $name: ${err.message}'),
-      (_) {},
-    );
+    final ok = await _wcpi.setEffectParam(paramId, finalValue,
+        initialize: initialize);
+    if (!ok) {
+      debugPrint('[EffectParam] FAILED $name');
+    }
   }
 
   Future<void> setMasterEnabled(bool enabled) async {
-    await _invokeMethod('setMasterEnabled', enabled);
+    await _wcpi.setMasterEnabled(enabled);
   }
 
-  Future<String?> readAssetFile(String relPath) async {
-    final result = await _invokeMethodWithResult<String>('readAssetFile', {'relPath': relPath});
-    return result.fold((_) => null, (text) => text);
-  }
+  Future<String?> readAssetFile(String relPath) =>
+      _wcpi.readAssetFile(relPath);
 
   Future<void> _fetchAppVersion() async {
-    final result = await _invokeMethodWithResult<String>('getAppVersion');
-    result.fold(
-      (_) {},
-      (version) {
-        appVersion = version;
-        _notifyStateListeners();
-      },
-    );
-  }
-
-  Future<void> setAppBlacklist(Set<String> packageNames) async {
-    await androidFeature.setAppBlacklist(packageNames);
+    final version = await _wcpi.getAppVersion();
+    if (version != null) {
+      appVersion = version;
+      _notifyStateListeners();
+    }
   }
 
   Future<void> updateMasterEnabled(bool enabled) async {
@@ -701,7 +634,7 @@ class DSPControllerViewModel {
     await _saveSettings();
 
     await _configManager.saveLastSelectedConfig(name);
-    await _invokeMethod('reloadConfig', {'device': currentDeviceKey});
+    await _wcpi.reloadConfig(currentDeviceKey);
 
     _notifyStateListeners();
     return true;
@@ -750,20 +683,17 @@ class DSPControllerViewModel {
 
   Future<List<Map<String, dynamic>>> getLogs() async {
     final tags = logLevels.toList();
-    final result = await _invokeMethodWithResult<List>('getLogs', {'tags': tags, 'maxCount': logMaxCount});
-    return result.fold(
-      (_) => [],
-      (logs) => logs.map((log) {
-        if (log is List && log.length >= 3) {
-          return {
-            'tag': log[0] as String,
-            'message': log[1] as String,
-            'timestamp': log[2] as int,
-          };
-        }
-        return {'tag': '', 'message': log.toString(), 'timestamp': 0};
-      }).toList(),
-    );
+    final logs = await _wcpi.getLogs(tags, logMaxCount);
+    return (logs ?? []).map((log) {
+      if (log.length >= 3) {
+        return {
+          'tag': log[0] as String,
+          'message': log[1] as String,
+          'timestamp': log[2] as int,
+        };
+      }
+      return {'tag': '', 'message': log.toString(), 'timestamp': 0};
+    }).toList();
   }
 
   Future<void> setLogMaxCount(int count) async {

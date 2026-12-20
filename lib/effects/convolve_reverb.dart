@@ -22,7 +22,6 @@ import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
 import '../view_models/dsp_controller_view_model.dart';
 import 'effect_desc.dart';
-import 'param_labels.dart';
 
 /// ── Convolution Reverb ──
 final convolveReverbEffect = EffectDesc(
@@ -32,7 +31,7 @@ final convolveReverbEffect = EffectDesc(
   description: (l10n) => l10n.convolveDesc,
   enabledId: ParamID.convolveEffectEnabled,
   params: [
-    EffectParam(ParamID.convolveEffectMix, l10nMixRatio, 0, 1, 100,
+    EffectParam(ParamID.convolveEffectMix, (l10n) => l10n.mixRatio, 0, 1, 100,
         showDivider: false),
   ],
   subtitle: (vm, l10n) =>

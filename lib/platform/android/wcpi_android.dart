@@ -18,7 +18,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../models/dsp_platform_bridge.dart';
 import '../../view_models/dsp_controller_view_model.dart';
 import '../wcpi.dart';
 import 'dsp_controller_android.dart';
@@ -30,6 +29,10 @@ class WcpiAndroid extends WCPI {
 
   @override
   WcpiTransport get transport => WcpiTransport.methodChannel;
+
+  @override
+  void installEventDispatcher(DspNativeCallbacks callbacks) =>
+      installNativeEventDispatcher(_bridge, callbacks);
 
   @override
   Future<double?> getProcessingLatency() async {
@@ -75,10 +78,71 @@ class WcpiAndroid extends WCPI {
   }
 
   @override
+  Future<bool> setMasterEnabled(bool enabled) async {
+    try {
+      await _bridge.invokeMethod('setMasterEnabled', enabled);
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> reloadConfig(String deviceKey) async {
+    try {
+      await _bridge.invokeMethod('reloadConfig', {'device': deviceKey});
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> setAutoOutputSwitch(bool enabled) async {
+    try {
+      await _bridge.invokeMethod('setAutoOutputSwitch', enabled);
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  @override
+  Future<String?> readAssetFile(String relPath) async {
+    try {
+      return await _bridge
+          .invokeMethod<String>('readAssetFile', {'relPath': relPath});
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> getAppVersion() async {
+    try {
+      return await _bridge.invokeMethod<String>('getAppVersion');
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<List<dynamic>>?> getLogs(List<String> tags, int maxCount) async {
+    try {
+      final result = await _bridge.invokeMethod<List>(
+          'getLogs', {'tags': tags, 'maxCount': maxCount});
+      if (result == null) return null;
+      return result.map((e) => (e as List).toList()).toList();
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
   Future<void> init(DSPControllerViewModel viewModel) async {
     // Shizuku permission + capture status sync + the 1 Hz latency poll that
     // feeds the header readout (timer owned by the view model).
-    await viewModel.requestShizukuPermission();
+    await viewModel.androidFeature.requestShizukuPermission();
     try {
       final capturing =
           await _bridge.invokeMethod<bool>('getCaptureStatus') ?? false;
@@ -94,6 +158,5 @@ class WcpiAndroid extends WCPI {
       DSPController(viewModel: viewModel);
 
   // TODO(wcpi): recv — script compile errors currently reach the view model
-  // through DspNativeCallbacks/installNativeEventDispatcher; expose them as
-  // WCPI streams without installing a second handler on the same channel.
+  // through DspNativeCallbacks; expose them as WCPI streams.
 }

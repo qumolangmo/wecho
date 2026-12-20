@@ -19,6 +19,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../view_models/dsp_controller_view_model.dart';
 
@@ -80,6 +81,27 @@ abstract class WCPI {
       {bool initialize = false}) async =>
       false;
 
+  /// Push the master enable switch to the DSP. Both platforms.
+  Future<bool> setMasterEnabled(bool enabled) async => false;
+
+  /// Ask the native side to reload the config for [deviceKey]. Both platforms.
+  Future<bool> reloadConfig(String deviceKey) async => false;
+
+  /// Read a bundled asset file through the native side. Both platforms.
+  Future<String?> readAssetFile(String relPath) async => null;
+
+  /// Native-reported app version (used to detect the APO/App mismatch on
+  /// Windows). Both platforms.
+  Future<String?> getAppVersion() async => null;
+
+  /// Filtered log lines, each [tag, message, timestamp]. Both platforms.
+  Future<List<List<dynamic>>?> getLogs(List<String> tags, int maxCount) async =>
+      null;
+
+  /// Enable/disable the auto output-device switch. Android only; the
+  /// Windows channel has no such method (the old code swallowed the error).
+  Future<bool> setAutoOutputSwitch(bool enabled) async => false;
+
   /// Platform startup hook. Android: request Shizuku permission, start the
   /// DSP status polling and fetch the capture status. Windows: push the full
   /// config snapshot to the APO. Implemented on both platforms.
@@ -90,6 +112,11 @@ abstract class WCPI {
   /// Broadcast stream emitting TCC script compile errors pushed by the DSP.
   /// Implemented on both platforms ('onScriptCompileError' event).
   Stream<String> get onScriptCompileError => const Stream.empty();
+
+  /// Wire the native -> Dart event dispatcher (recv direction) onto this
+  /// platform's transport. Base class: no-op for platforms without native
+  /// events yet.
+  void installEventDispatcher(DspNativeCallbacks callbacks) {}
 
   // ── UI capabilities (page / feature toggles) ──────────────────────────
   //
@@ -135,4 +162,85 @@ class WcpiAudioFormat {
   final int playbackSampleRate;
   final int captureBitDepth;
   final int playbackBitDepth;
+}
+
+// ── Transport: MethodChannel bridge (used by the channel-based platform
+//    implementations until the pipe server transport lands) ────────────────
+
+abstract class DspPlatformBridge {
+  factory DspPlatformBridge() {
+    if (Platform.isWindows) {
+      return MethodChannelBridge('wecho_dsp');
+    }
+    // Android runner. Adjust here when a Linux runner lands.
+    return MethodChannelBridge('audio_capture');
+  }
+
+  /// Sends a method with optional arguments to the native side.
+  Future<T?> invokeMethod<T>(String method, [dynamic arguments]);
+
+  /// Installs the native -> Dart callback dispatcher.
+  void setMethodCallHandler(
+      Future<dynamic> Function(MethodCall call)? handler);
+}
+
+class MethodChannelBridge implements DspPlatformBridge {
+  MethodChannelBridge(String name) : _channel = MethodChannel(name);
+
+  final MethodChannel _channel;
+
+  @override
+  Future<T?> invokeMethod<T>(String method, [dynamic arguments]) {
+    return _channel.invokeMethod<T>(method, arguments);
+  }
+
+  @override
+  void setMethodCallHandler(
+      Future<dynamic> Function(MethodCall call)? handler) {
+    _channel.setMethodCallHandler(handler);
+  }
+}
+
+/// recv-direction event bundle pushed by the native side.
+class DspNativeCallbacks {
+  DspNativeCallbacks({
+    this.onCaptureStatusChanged,
+    this.onAudioOutputChanged,
+    this.onOutputModeChanged,
+    this.onScriptCompileError,
+  });
+
+  /// Pushed when capture starts/stops.
+  final void Function(bool capturing)? onCaptureStatusChanged;
+
+  /// Pushed when the default audio output device changes.
+  final void Function(String device)? onAudioOutputChanged;
+
+  /// Pushed when the output mode (normal/direct) changes.
+  final Future<void> Function(String output)? onOutputModeChanged;
+
+  /// Pushed when a TCC script fails to compile in the DSP.
+  final void Function(String error)? onScriptCompileError;
+}
+
+void installNativeEventDispatcher(
+    DspPlatformBridge bridge, DspNativeCallbacks callbacks) {
+  final table = <String, Future<void> Function(dynamic args)>{
+    'updateCaptureStatus': (args) async =>
+        callbacks.onCaptureStatusChanged?.call(args as bool),
+    'audioOutputChanged': (args) async =>
+        callbacks.onAudioOutputChanged?.call(args as String),
+    'onOutputModeChanged': (args) async => callbacks.onOutputModeChanged?.call(
+        Map<String, dynamic>.from(args as Map)['output'] as String),
+    'onScriptCompileError': (args) async =>
+        callbacks.onScriptCompileError?.call(args as String),
+  };
+
+  bridge.setMethodCallHandler((call) async {
+    final handler = table[call.method];
+    if (handler != null) {
+      await handler(call.arguments);
+    }
+    return null;
+  });
 }
