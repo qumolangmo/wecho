@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with Wecho.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -31,8 +33,28 @@ class WcpiAndroid extends WCPI {
   WcpiTransport get transport => WcpiTransport.methodChannel;
 
   @override
-  void installEventDispatcher(DspNativeCallbacks callbacks) =>
-      installNativeEventDispatcher(_bridge, callbacks);
+  void installEventDispatcher(DspNativeCallbacks callbacks) {
+    // Wrap the caller's callbacks so the WCPI recv streams stay populated
+    // regardless of who installed the dispatcher.
+    installNativeEventDispatcher(
+      _bridge,
+      DspNativeCallbacks(
+        onCaptureStatusChanged: callbacks.onCaptureStatusChanged,
+        onAudioOutputChanged: callbacks.onAudioOutputChanged,
+        onOutputModeChanged: callbacks.onOutputModeChanged,
+        onScriptCompileError: (error) {
+          _scriptCompileErrors.add(error);
+          callbacks.onScriptCompileError?.call(error);
+        },
+      ),
+    );
+  }
+
+  final StreamController<String> _scriptCompileErrors =
+      StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get onScriptCompileError => _scriptCompileErrors.stream;
 
   @override
   Future<double?> getProcessingLatency() async {
@@ -156,7 +178,4 @@ class WcpiAndroid extends WCPI {
   @override
   Widget buildControllerWidget(DSPControllerViewModel viewModel) =>
       DSPController(viewModel: viewModel);
-
-  // TODO(wcpi): recv — script compile errors currently reach the view model
-  // through DspNativeCallbacks; expose them as WCPI streams.
 }

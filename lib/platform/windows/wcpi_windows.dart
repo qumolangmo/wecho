@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with Wecho.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -35,8 +37,29 @@ class WcpiWindows extends WCPI {
   WcpiTransport get transport => WcpiTransport.pipeServer;
 
   @override
-  void installEventDispatcher(DspNativeCallbacks callbacks) =>
-      installNativeEventDispatcher(_bridge, callbacks);
+  void installEventDispatcher(DspNativeCallbacks callbacks) {
+    // Wrap the caller's callbacks so the WCPI recv streams stay populated
+    // regardless of who installed the dispatcher.
+    installNativeEventDispatcher(
+      _bridge,
+      DspNativeCallbacks(
+        onCaptureStatusChanged: callbacks.onCaptureStatusChanged,
+        onAudioOutputChanged: callbacks.onAudioOutputChanged,
+        onOutputModeChanged: callbacks.onOutputModeChanged,
+        onScriptCompileError: (error) {
+          _scriptCompileErrors.add(error);
+          callbacks.onScriptCompileError?.call(error);
+        },
+      ),
+    );
+  }
+
+  final StreamController<String> _scriptCompileErrors =
+      StreamController<String>.broadcast();
+
+  /// TCC script compile errors pushed by the DSP host over the transport.
+  @override
+  Stream<String> get onScriptCompileError => _scriptCompileErrors.stream;
 
   // getProcessingLatency / getCurrentOutput / getAudioFormat: not implemented
   // on Windows yet — base-class defaults apply.
@@ -137,7 +160,4 @@ class WcpiWindows extends WCPI {
   @override
   Widget buildControllerWidget(DSPControllerViewModel viewModel) =>
       DspControllerWindows(viewModel: viewModel);
-
-  // TODO(wcpi): recv — script compile errors currently reach the view model
-  // through DspNativeCallbacks; expose them as WCPI streams.
 }
