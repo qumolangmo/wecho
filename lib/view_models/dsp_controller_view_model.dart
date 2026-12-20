@@ -153,9 +153,14 @@ class DSPControllerViewModel {
 
     await _loadSettings();
 
-    await _wcpi.init(this);
 
     _initCompleter.complete();
+  }
+
+  Future<void>? _nativeInitFuture;
+
+  Future<void> ensureNativeInitialized() {
+    return _nativeInitFuture ??= _wcpi.init(this);
   }
 
   /* Script sliders hand raw doubles to update(), but params declared as
@@ -530,6 +535,7 @@ class DSPControllerViewModel {
   /// has finished loading. Re-syncs capture status, then requests the
   /// MediaProjection consent + starts capture if not already capturing.
   Future<void> startCaptureWorkflow() async {
+    await ensureNativeInitialized();
     await _fetchCaptureStatus();
 
     if (!isCapturing) {

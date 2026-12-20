@@ -51,6 +51,7 @@ class _DspControllerWindowsState extends State<DspControllerWindows> {
   void initState() {
     super.initState();
     _viewModel.onStateChanged = _handleStateChanged;
+    _viewModel.ensureNativeInitialized();
   }
 
   @override
