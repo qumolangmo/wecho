@@ -102,6 +102,16 @@ abstract class WCPI {
   /// Windows channel has no such method (the old code swallowed the error).
   Future<bool> setAutoOutputSwitch(bool enabled) async => false;
 
+  /// Run the privileged LOOP_BACK feasibility probe. Returns a multi-line
+  /// report (one line per sample-rate fallback attempt), or null when the
+  /// privileged service is unavailable. Android only; logs are also visible
+  /// through [getLogs] with the loopback tag.
+  Future<String?> probeLoopback() async => null;
+
+  /// Active capture path: 'loopback' or 'projection'. Android only; used by
+  /// the settings info card to show the mode with its capture bit depth.
+  Future<String?> getCaptureMode() async => null;
+
   /// Platform startup hook. Android: request Shizuku permission, start the
   /// DSP status polling and fetch the capture status. Windows: push the full
   /// config snapshot to the APO. Implemented on both platforms.

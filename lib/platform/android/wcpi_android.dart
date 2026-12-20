@@ -130,6 +130,24 @@ class WcpiAndroid extends WCPI {
   }
 
   @override
+  Future<String?> probeLoopback() async {
+    try {
+      return await _bridge.invokeMethod<String>('probeLoopback');
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> getCaptureMode() async {
+    try {
+      return await _bridge.invokeMethod<String>('getCaptureMode');
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
   Future<String?> readAssetFile(String relPath) async {
     try {
       return await _bridge
@@ -164,7 +182,11 @@ class WcpiAndroid extends WCPI {
   Future<void> init(DSPControllerViewModel viewModel) async {
     // Shizuku permission + capture status sync + the 1 Hz latency poll that
     // feeds the header readout (timer owned by the view model).
-    await viewModel.androidFeature.requestShizukuPermission();
+    try {
+      await viewModel.androidFeature.requestShizukuPermission();
+    } on PlatformException {
+      // Leave permission state as-is; the user can retry from settings.
+    }
     try {
       final capturing =
           await _bridge.invokeMethod<bool>('getCaptureStatus') ?? false;
@@ -173,6 +195,7 @@ class WcpiAndroid extends WCPI {
       // Leave the current status untouched.
     }
     viewModel.startLatencyPolling();
+    await viewModel.refreshCaptureMode();
   }
 
   @override

@@ -69,8 +69,31 @@ class MainActivity : FlutterActivity() {
                         Log.w(CHANNEL, "Already capturing, ignoring start request from Flutter")
                         result.success(null)
                     } else {
-                        requestMediaProjection()
-                        result.success(null)
+                        Thread {
+                            val loopbackOk = try {
+                                AudioCaptureService.tryStartLoopback(this)
+                            } catch (e: Exception) {
+                                Log.e(CHANNEL, "loopback attempt failed: ${e.message}", e)
+                                false
+                            }
+                            runOnUiThread {
+                                if (AudioCaptureService.isCurrentlyCapturing) {
+                                    result.success(null)
+                                    return@runOnUiThread
+                                }
+                                if (loopbackOk) {
+                                    val serviceIntent = Intent(this, AudioCaptureService::class.java).apply {
+                                        action = AudioCaptureService.ACTION_START
+                                        putExtra(AudioCaptureService.EXTRA_USE_LOOPBACK, true)
+                                    }
+                                    ContextCompat.startForegroundService(this, serviceIntent)
+                                    updateUi(true)
+                                } else {
+                                    requestMediaProjection()
+                                }
+                                result.success(null)
+                            }
+                        }.start()
                     }
                 }
                 "stopCapture" -> {
@@ -133,6 +156,13 @@ class MainActivity : FlutterActivity() {
                 "getCaptureStatus" -> {
                     try {
                         result.success(AudioCaptureService.isCurrentlyCapturing)
+                    } catch (e: Exception) {
+                        result.error("ERROR", e.message, null)
+                    }
+                }
+                "getCaptureMode" -> {
+                    try {
+                        result.success(if (AudioCaptureService.loopbackActive) "loopback" else "projection")
                     } catch (e: Exception) {
                         result.error("ERROR", e.message, null)
                     }
@@ -259,6 +289,18 @@ class MainActivity : FlutterActivity() {
                     } catch (e: Exception) {
                         result.error("ERROR", e.message, null)
                     }
+                }
+                "probeLoopback" -> {
+                    Thread {
+                        try {
+                            val report = LoopbackServiceClient.getInstance(this)
+                                .probe(sampleRate = 48000)
+                            runOnUiThread { result.success(report) }
+                        } catch (e: Exception) {
+                            Log.e(CHANNEL, "probeLoopback error: ${e.message}", e)
+                            runOnUiThread { result.error("ERROR", e.message, null) }
+                        }
+                    }.start()
                 }
                 "getLogs" -> {
                     val args = call.arguments as? Map<String, Any>

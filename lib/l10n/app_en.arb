@@ -37,6 +37,7 @@
     "info": "Info",
     "captureSampleRate": "Capture Sample Rate",
     "captureBitDepth": "Capture Bit Depth",
+    "capturePath": "Capture Path",
     "playbackSampleRate": "Playback Sample Rate",
     "playbackBitDepth": "Playback Bit Depth",
     "engineVersion": "Engine Version",

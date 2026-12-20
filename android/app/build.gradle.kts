@@ -90,6 +90,7 @@ android {
 
     buildFeatures {
         prefab = true
+        aidl = true
     }
 
     // Custom task: copy TCC libs, headers and include files to assets directory

@@ -58,10 +58,58 @@ class AudioCaptureService : Service() {
         const val ACTION_STOP = "com.qumolangmo.wecho.action.STOP"
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_RESULT_DATA = "resultData"
+        const val EXTRA_USE_LOOPBACK = "useLoopback"
         const val PROCESS_CHUNK_SIZE_PER_CHANNEL = 512
         const val POWER_SAVING_TIMEOUT_S = 60.0
         const val SILENT_BLOCK_CHECK_TIMEOUT_NS = 1000 * 1_000_000
         const val SILENCE_THRESHOLD = 1e-6f
+
+        /** Upper bound on buffered loopback chunks (each ≈ 2048 frames). */
+        const val LOOPBACK_QUEUE_CAPACITY = 64
+
+        /** Shared PCM hand-off between the loopback callback and the DSP thread. */
+        val loopbackQueue = java.util.concurrent.LinkedBlockingQueue<FloatArray>(LOOPBACK_QUEUE_CAPACITY)
+
+        @Volatile
+        var loopbackActive = false
+            private set
+
+        /** Invoked when the loopback stream dies mid-session (error/disconnect). */
+        @Volatile
+        var loopbackFailureHandler: (() -> Unit)? = null
+
+        fun tryStartLoopback(context: Context): Boolean {
+            loopbackQueue.clear()
+            val client = LoopbackServiceClient.getInstance(context)
+            val ok = client.start(object : LoopbackServiceClient.PcmListener {
+                override fun onPcm(pcm: FloatArray) {
+                    while (!loopbackQueue.offer(pcm)) {
+                        loopbackQueue.poll()
+                    }
+                }
+
+                override fun onError(msg: String?) {
+                    Log.w(TAG, "loopback stream error: $msg")
+                    loopbackActive = false
+                    loopbackFailureHandler?.invoke()
+                }
+
+                override fun onDisconnected() {
+                    Log.w(TAG, "loopback user service disconnected")
+                    loopbackActive = false
+                    loopbackFailureHandler?.invoke()
+                }
+            })
+            loopbackActive = ok
+            return ok
+        }
+
+        fun stopLoopback(context: Context) {
+            loopbackActive = false
+            loopbackFailureHandler = null
+            loopbackQueue.clear()
+            LoopbackServiceClient.getInstance(context).stop()
+        }
 
         @Volatile
         var isCurrentlyCapturing = false
@@ -145,20 +193,25 @@ class AudioCaptureService : Service() {
             } else {
                 startForegroundWithNotification()
 
-                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, -1)
-                val resultData: Intent? = intent.getParcelableExtra(EXTRA_RESULT_DATA)
+                val useLoopback = intent.getBooleanExtra(EXTRA_USE_LOOPBACK, false)
+                if (useLoopback) {
+                    startAudioCaptureInternal(null, useLoopback = true)
+                } else {
+                    val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, -1)
+                    val resultData: Intent? = intent.getParcelableExtra(EXTRA_RESULT_DATA)
 
-                if (resultData != null) {
-                    mediaProjection = mediaProjectionManager?.getMediaProjection(resultCode, resultData)
-                    if (mediaProjection != null) {
-                        startAudioCapture()
+                    if (resultData != null) {
+                        mediaProjection = mediaProjectionManager?.getMediaProjection(resultCode, resultData)
+                        if (mediaProjection != null) {
+                            startAudioCapture()
+                        } else {
+                            Log.e(TAG, "Failed to get MediaProjection.")
+                            stopSelf()
+                        }
                     } else {
-                        Log.e(TAG, "Failed to get MediaProjection.")
+                        Log.e(TAG, "No MediaProjection resultData provided")
                         stopSelf()
                     }
-                } else {
-                    Log.e(TAG, "No MediaProjection resultData provided")
-                    stopSelf()
                 }
             }
 
@@ -260,32 +313,48 @@ class AudioCaptureService : Service() {
     }
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    private fun startAudioCaptureInternal(config: AudioPlaybackCaptureConfiguration) {
+    private fun startAudioCaptureInternal(
+        config: AudioPlaybackCaptureConfiguration?,
+        useLoopback: Boolean = false,
+    ) {
 
-        /* build an audioFormat with 48000hz, 2 channels, float data per samples */
+        val workRate = if (useLoopback) {
+            val r = LoopbackServiceClient.getInstance(this).currentSampleRate()
+                .takeIf { it > 0 } ?: 48000
+            com.qumolangmo.wecho.AudioProcess.getInstance()
+                .init(r, PROCESS_CHUNK_SIZE_PER_CHANNEL, 2, this)
+            Log.i(TAG, "loopback workRate=$r (AudioProcess re-initialized)")
+            r
+        } else {
+            48000
+        }
+
+        /* build an audioFormat with the working rate, 2 channels, float data */
         val audioFormat = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-            .setSampleRate(48000)
+            .setSampleRate(workRate)
             .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
             .build()
 
         /* calculate record and playback min buffer unit size */
-        val recordBufferSizeInBytes = AudioRecord.getMinBufferSize(48000, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
-        val playbackBufferSizeInBytes = AudioTrack.getMinBufferSize(48000, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
+        val recordBufferSizeInBytes = AudioRecord.getMinBufferSize(workRate, AudioFormat.CHANNEL_IN_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
+        val playbackBufferSizeInBytes = AudioTrack.getMinBufferSize(workRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
 
         Log.d(TAG, "AudioRecord minBufferSize: $recordBufferSizeInBytes")
         Log.d(TAG, "AudioTrack minBufferSize: $playbackBufferSizeInBytes")
 
-        try {
-            /* build audio recorder */
-            audioRecord = AudioRecord.Builder()
-                .setAudioFormat(audioFormat)
-                .setBufferSizeInBytes(recordBufferSizeInBytes * 2)
-                .setAudioPlaybackCaptureConfig(config)
-                .build()
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to create AudioRecord", e)
-            return
+        if (!useLoopback) {
+            try {
+                /* build audio recorder */
+                audioRecord = AudioRecord.Builder()
+                    .setAudioFormat(audioFormat)
+                    .setBufferSizeInBytes(recordBufferSizeInBytes * 2)
+                    .setAudioPlaybackCaptureConfig(config!!)
+                    .build()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to create AudioRecord", e)
+                return
+            }
         }
 
         /* set play stream attributes */
@@ -297,7 +366,7 @@ class AudioCaptureService : Service() {
         /* use the same param with recorder */
         val playbackFormat = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-            .setSampleRate(48000)
+            .setSampleRate(workRate)
             .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
             .build()
 
@@ -310,6 +379,7 @@ class AudioCaptureService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Failed to create AudioTrack", e)
             audioRecord?.release()
+            audioRecord = null
             return
         }
 
@@ -324,6 +394,22 @@ class AudioCaptureService : Service() {
 
         val samplesPerFrame = PROCESS_CHUNK_SIZE_PER_CHANNEL * 2
 
+        var carry = FloatArray(0)
+        var carryPos = 0
+        fun fillFromLoopback(inBuffer: FloatArray) {
+            var i = 0
+            while (i < inBuffer.size) {
+                if (carryPos >= carry.size) {
+                    carry = loopbackQueue.take()
+                    carryPos = 0
+                }
+                val n = minOf(carry.size - carryPos, inBuffer.size - i)
+                System.arraycopy(carry, carryPos, inBuffer, i, n)
+                carryPos += n
+                i += n
+            }
+        }
+
         singleProcessThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             try {
@@ -332,7 +418,11 @@ class AudioCaptureService : Service() {
                 var nonMute = 1e-7f
 
                 while (!Thread.currentThread().isInterrupted) {
-                    audioRecord?.read(inBuffer, 0, samplesPerFrame, AudioRecord.READ_BLOCKING)
+                    if (useLoopback) {
+                        fillFromLoopback(inBuffer)
+                    } else {
+                        audioRecord?.read(inBuffer, 0, samplesPerFrame, AudioRecord.READ_BLOCKING)
+                    }
 
                     if (powerSaving) {
                         val t = System.nanoTime()
@@ -389,12 +479,25 @@ class AudioCaptureService : Service() {
             }
         }, "singleProcessThread")
 
-        audioRecord?.startRecording()
+        if (!useLoopback) {
+            audioRecord?.startRecording()
+        }
         audioTrack?.play()
+
+        if (useLoopback) {
+            loopbackFailureHandler = {
+                Log.w(TAG, "loopback lost; stopping capture")
+                stopAudioCapture()
+            }
+        }
 
         singleProcessThread?.start()
 
-        if (muteEffectFactory != null) {
+        if (useLoopback) {
+            LoopbackServiceClient.getInstance(this).attachDeathWatcher()
+        }
+
+        if (muteEffectFactory != null && !useLoopback) {
             muteEffectFactory?.registerPlaybackCallback()
             muteEffectFactory?.dumpAudioSessions { sessions -> muteEffectFactory?.muteOtherSessions(sessions) }
         }
@@ -456,6 +559,7 @@ class AudioCaptureService : Service() {
 
     private fun stopAudioCapture() {
         isCurrentlyCapturing = false
+        loopbackFailureHandler = null
 
         val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         prefs.edit { putBoolean("flutter.tileCapturing", false) }
@@ -465,9 +569,6 @@ class AudioCaptureService : Service() {
         muteEffectFactory?.unregisterPlaybackCallback()
         muteEffectFactory?.releaseAll()
         muteEffectFactory = null
-
-        val audioProcess = AudioProcess.getInstance()
-        audioProcess.masterEnabled = false
 
         singleProcessThread?.interrupt()
         singleProcessThread = null
@@ -479,6 +580,10 @@ class AudioCaptureService : Service() {
         audioTrack?.stop()
         audioTrack?.release()
         audioTrack = null
+
+        if (loopbackActive) {
+            stopLoopback(this)
+        }
 
         mediaProjection?.stop()
         mediaProjection = null
@@ -526,7 +631,13 @@ class AudioCaptureService : Service() {
         manager.createNotificationChannel(channel)
 
         val currentDevice = AudioDeviceMonitor.getInstance(this).getCurrentOutput()
-        startForeground(1, buildNotification(currentDevice), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+
+        val fgsType = if (loopbackActive) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        }
+        startForeground(1, buildNotification(currentDevice), fgsType)
     }
 
     /* Updates the foreground notification text with the new device name. */

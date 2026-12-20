@@ -37,6 +37,7 @@
     "info": "详细信息",
     "captureSampleRate": "捕获采样率",
     "captureBitDepth": "捕获位深",
+    "capturePath": "捕获路径",
     "playbackSampleRate": "播放采样率",
     "playbackBitDepth": "播放位深",
     "engineVersion": "引擎版本",

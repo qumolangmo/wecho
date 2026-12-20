@@ -59,6 +59,8 @@ class DSPControllerViewModel {
   /// ***********************************************************************************************
   bool isCapturing = false;
   double processingLatencyMs = 0;
+
+  String captureMode = 'projection';
   static const double deadlineMs = 512 / 48000 * 1000; // 10.67ms
   bool masterEnabled = true;
 
@@ -130,6 +132,7 @@ class DSPControllerViewModel {
       DspNativeCallbacks(
         onCaptureStatusChanged: (capturing) {
           isCapturing = capturing;
+          unawaited(refreshCaptureMode());
           _notifyStateListeners();
         },
         onAudioOutputChanged: (device) {
@@ -161,6 +164,15 @@ class DSPControllerViewModel {
 
   Future<void> ensureNativeInitialized() {
     return _nativeInitFuture ??= _wcpi.init(this);
+  }
+
+  /// Re-reads the active capture path from the native side (best effort).
+  Future<void> refreshCaptureMode() async {
+    final mode = await _wcpi.getCaptureMode();
+    if (mode != null && mode != captureMode) {
+      captureMode = mode;
+      _notifyStateListeners();
+    }
   }
 
   /* Script sliders hand raw doubles to update(), but params declared as

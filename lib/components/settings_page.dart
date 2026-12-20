@@ -676,9 +676,16 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           // Sample rate / bit depth are Android capture concepts.
           if (!Platform.isWindows) ...[
+            _buildDetailRow(
+              AppLocalizations.of(context)!.capturePath,
+              viewModel.captureMode == 'loopback'
+                  ? 'LoopBack'
+                  : 'MediaProjection',
+              colorScheme,
+            ),
             _buildDetailRow(AppLocalizations.of(context)!.captureSampleRate, '48000 Hz', colorScheme),
             _buildDetailRow(AppLocalizations.of(context)!.playbackSampleRate, '48000 Hz', colorScheme),
-            _buildDetailRow(AppLocalizations.of(context)!.captureBitDepth, '32bit', colorScheme),
+            _buildDetailRow(AppLocalizations.of(context)!.captureBitDepth, viewModel.captureMode == 'loopback' ? '16bit' : '32bit', colorScheme),
             _buildDetailRow(AppLocalizations.of(context)!.playbackBitDepth, '32bit', colorScheme),
           ],
           _buildDetailRow('Audio Output', viewModel.currentAudioOutput, colorScheme),
