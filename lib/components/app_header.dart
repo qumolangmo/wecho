@@ -23,7 +23,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 import '../l10n/app_localizations.dart';
-import '../models/apo_installer.dart';
+import '../platform/windows/apo_installer.dart';
 import '../view_models/dsp_controller_view_model.dart';
 
 class AppHeader extends StatefulWidget {

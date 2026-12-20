@@ -17,12 +17,13 @@
 
 import 'package:flutter/material.dart';
 
-import '../components/app_header.dart';
-import '../components/components.dart';
-import '../components/effect_detail_pane.dart';
-import '../components/effect_list_pane.dart';
-import '../styles/neumorphic_styles.dart';
-import '../view_models/dsp_controller_view_model.dart';
+import '../../components/app_header.dart';
+import '../../components/components.dart';
+import '../../components/effect_detail_pane.dart';
+import '../../components/effect_list_pane.dart';
+import '../../styles/neumorphic_styles.dart';
+import '../../effects/effects.dart';
+import '../../view_models/dsp_controller_view_model.dart';
 
 /// Windows desktop home: master-detail layout. Left rail lists the effects
 /// (icon/title/mini switch), right pane edits the selected effect.

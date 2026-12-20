@@ -19,11 +19,12 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../components/components.dart';
-import '../view_models/dsp_controller_view_model.dart';
-import 'effect_card_schema.dart';
-import '../l10n/app_localizations.dart';
-import '../styles/neumorphic_styles.dart';
+import '../../components/components.dart';
+import '../../view_models/dsp_controller_view_model.dart';
+import '../../views/effect_card_schema.dart';
+import '../../effects/effects.dart';
+import '../../l10n/app_localizations.dart';
+import '../../styles/neumorphic_styles.dart';
 
 class DSPController extends StatefulWidget {
   final DSPControllerViewModel? viewModel;
@@ -353,8 +354,7 @@ class _DSPControllerState extends State<DSPController> with WidgetsBindingObserv
     );
   }
 
-  /// Renders one effect card from its untyped tuple (see [_buildEffectCards]
-  /// in the view model for the tuple layout).
-  Widget _buildEffectCard(BuildContext context, List<dynamic> c, AppLocalizations l10n) =>
+  /// Renders one effect card from its typed description.
+  Widget _buildEffectCard(BuildContext context, EffectDesc c, AppLocalizations l10n) =>
       EffectCardRenderer(_viewModel).buildCard(context, c, l10n);
 }

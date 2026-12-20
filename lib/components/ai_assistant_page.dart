@@ -119,6 +119,8 @@ class _AiAssistantOverlayState extends State<AiAssistantOverlay> {
   static const double _bubbleSize = 52;
   static const double _edgeMargin = 16;
   static const double _panelTopMargin = 80;
+  /* Matches AppHeader: 36px content + 4px top/bottom padding. */
+  static const double _headerHeight = 44;
 
   bool _expanded = false;
   bool _anchorsInitialized = false;
@@ -223,8 +225,14 @@ class _AiAssistantOverlayState extends State<AiAssistantOverlay> {
     /* sizeOf avoids rebuilding on unrelated MediaQuery changes. */
     final screen = MediaQuery.sizeOf(context);
     if (!_anchorsInitialized) {
-      _anchor = Offset(screen.width - _edgeMargin - _bubbleSize / 2,
-          screen.height * 0.65);
+      /* Start at the top-right corner, vertically centred on the AppHeader.
+       * The system status bar height (0 on desktop) is added dynamically so
+       * the bubble never overlaps it on mobile.
+       */
+      final statusBarTop = MediaQuery.paddingOf(context).top;
+      _anchor = Offset(
+          screen.width - _edgeMargin - _bubbleSize / 2,
+          statusBarTop + _headerHeight / 2);
       final (panelWidth, _) = panelSize(screen);
       _panelAnchor = Offset((screen.width - panelWidth) / 2, _panelTopMargin);
       _anchorsInitialized = true;

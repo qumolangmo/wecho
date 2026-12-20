@@ -19,8 +19,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:wecho/l10n/app_localizations.dart';
-import '../view_models/dsp_controller_view_model.dart';
-import '../styles/neumorphic_styles.dart';
+import '../../view_models/dsp_controller_view_model.dart';
+import '../../styles/neumorphic_styles.dart';
+import 'feature_android.dart';
 
 class AppBlacklistPage extends StatefulWidget {
   final DSPControllerViewModel viewModel;
@@ -34,18 +35,19 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
   late Set<String> _selectedPackages;
   String _searchQuery = '';
   DSPControllerViewModel get vm => widget.viewModel;
+  FeatureAndroid get feature => vm.androidFeature;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _selectedPackages = Set.from(vm.appBlacklist);
+    _selectedPackages = Set.from(feature.appBlacklist);
     /* Multi-cast listener instead of the single-field save/restore, which
      * could resurrect a disposed page's callback (frozen live page).
      */
     vm.addStateListener(_onViewModelStateChanged);
 
-    vm.loadInstalledApps();
+    feature.loadInstalledApps();
   }
 
   void _onViewModelStateChanged() {
@@ -54,8 +56,8 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && vm.appsLoadState == AppsLoadState.noPermission) {
-      vm.loadInstalledApps();
+    if (state == AppLifecycleState.resumed && feature.appsLoadState == AppsLoadState.noPermission) {
+      feature.loadInstalledApps();
     }
   }
 
@@ -67,11 +69,11 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
   }
 
   List<Map<String, dynamic>> get _filteredApps {
-    if (_searchQuery.isEmpty) return vm.installedApps;
+    if (_searchQuery.isEmpty) return feature.installedApps;
 
     final q = _searchQuery.toLowerCase();
 
-    return vm.installedApps.where((app) {
+    return feature.installedApps.where((app) {
       final name = (app['appName'] as String).toLowerCase();
       final pkg = (app['packageName'] as String).toLowerCase();
 
@@ -96,7 +98,7 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) await vm.setAppBlacklist(_selectedPackages);
+        if (didPop) await feature.setAppBlacklist(_selectedPackages);
       },
       child: Scaffold(
         backgroundColor: const Color(0xFFF5F7FA),
@@ -105,7 +107,7 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
           elevation: 0,
           leading: GestureDetector(
             onTap: () async {
-              await vm.setAppBlacklist(_selectedPackages);
+              await feature.setAppBlacklist(_selectedPackages);
               if (context.mounted) Navigator.of(context).pop();
             },
             child: Icon(Icons.arrow_back, color: colorScheme.primary),
@@ -124,7 +126,7 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
   }
 
   Widget _buildBody(ColorScheme colorScheme, AppLocalizations l10n) {
-    switch (vm.appsLoadState) {
+    switch (feature.appsLoadState) {
       case AppsLoadState.idle:
       case AppsLoadState.loading:
         return _buildLoading(colorScheme, l10n);
@@ -134,8 +136,6 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
         return _buildLoaded(colorScheme, l10n);
     }
   }
-
-  // ── 加载中 ──
 
   Widget _buildLoading(ColorScheme colorScheme, AppLocalizations l10n) {
     return _neumorphicCard(
@@ -154,8 +154,6 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
       ),
     );
   }
-
-  // ── 无权限 ──
 
   Widget _buildNoPermission(ColorScheme colorScheme, AppLocalizations l10n) {
     return _neumorphicCard(
@@ -177,21 +175,19 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
             label: l10n.openAppSettings,
             colorScheme: colorScheme,
             primary: true,
-            onTap: () => vm.openAppDetailSettings(),
+            onTap: () => feature.openAppDetailSettings(),
           ),
           const SizedBox(height: 12),
           _neumorphicButton(
             label: l10n.retry,
             colorScheme: colorScheme,
             primary: false,
-            onTap: () => vm.loadInstalledApps(),
+            onTap: () => feature.loadInstalledApps(),
           ),
         ],
       ),
     );
   }
-
-  // ── 已加载：搜索栏 + 提示 + 列表 ──
 
   Widget _buildLoaded(ColorScheme colorScheme, AppLocalizations l10n) {
     return Column(
@@ -364,8 +360,6 @@ class _AppBlacklistPageState extends State<AppBlacklistPage> with WidgetsBinding
       ),
     );
   }
-
-  // ── 通用拟物化组件 ──
 
   Widget _neumorphicCard({required ColorScheme colorScheme, required Widget child}) {
     final baseColor = colorScheme.surface;

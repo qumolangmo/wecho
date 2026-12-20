@@ -18,6 +18,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../effects/effects.dart';
 import '../view_models/dsp_controller_view_model.dart';
 import '../views/effect_card_schema.dart';
 
@@ -93,14 +94,14 @@ class EffectListPane extends StatelessWidget {
                       child: Row(
                         children: [
                           Icon(
-                            renderer.iconOf(c),
+                            c.icon,
                             size: 20,
                             color: active ? colorScheme.primary : colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              renderer.titleOf(c, l10n),
+                              c.title(l10n),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

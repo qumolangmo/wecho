@@ -18,6 +18,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../effects/effects.dart';
 import '../view_models/dsp_controller_view_model.dart';
 import '../views/effect_card_schema.dart';
 
@@ -34,7 +35,7 @@ class EffectDetailPane extends StatelessWidget {
   final DSPControllerViewModel viewModel;
 
   /// One entry of [DSPControllerViewModel.effectCards].
-  final List<dynamic> spec;
+  final EffectDesc spec;
 
   @override
   Widget build(BuildContext context) {
@@ -58,11 +59,11 @@ class EffectDetailPane extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 18, 16, 0),
             child: Row(
               children: [
-                Icon(renderer.iconOf(spec), size: 22, color: colorScheme.primary),
+                Icon(spec.icon, size: 22, color: colorScheme.primary),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    renderer.titleOf(spec, l10n),
+                    spec.title(l10n),
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -78,7 +79,7 @@ class EffectDetailPane extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
             child: Text(
-              (spec[3] as Function)(l10n) as String,
+              spec.description(l10n),
               style: TextStyle(
                 fontSize: 12.5,
                 height: 1.5,

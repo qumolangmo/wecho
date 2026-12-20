@@ -22,6 +22,7 @@ import '../components/components.dart';
 import '../l10n/app_localizations.dart';
 import '../models/audio_config.dart';
 import '../view_models/dsp_controller_view_model.dart';
+import '../effects/effects.dart';
 
 /// Platform-agnostic renderer for the effect card schema
 /// ([DSPControllerViewModel.effectCards]). Shared by the Android
@@ -33,86 +34,69 @@ class EffectCardRenderer {
 
   // -- schema introspection --------------------------------------------------
 
-  /// c[0]=expandKey, c[1]=icon, c[2]=title fn, c[3]=desc fn,
-  /// c[4]=enabledId (null: no switch card), c[5]=sliders,
-  /// c[6]=subtitle fn?, c[7]=leading schema fn?
-  IconData iconOf(List<dynamic> c) => c[1] as IconData;
+  ParamID? enabledIdOf(EffectDesc e) => e.enabledId;
 
-  String titleOf(List<dynamic> c, AppLocalizations l10n) =>
-      (c[2] as Function)(l10n) as String;
-
-  ParamID? enabledIdOf(List<dynamic> c) => c[4] as ParamID?;
-
-  bool isEnabledOf(List<dynamic> c) {
-    final id = enabledIdOf(c);
+  bool isEnabledOf(EffectDesc e) {
+    final id = e.enabledId;
     return id == null ? true : _viewModel.get<bool>(id);
-  }
-
-  String subtitleOf(List<dynamic> c, AppLocalizations l10n) {
-    final subtitle =
-        c.length > 6 && c[6] != null ? (c[6] as Function)(_viewModel, l10n) as String : null;
-    return subtitle ?? '';
   }
 
   // -- full card (Android stacked view) ---------------------------------------
 
-  Widget buildCard(BuildContext context, List<dynamic> c, AppLocalizations l10n) {
-    final expandKey = c[0] as String?;
-    final enabledId = enabledIdOf(c);
-    final sliders = c[5] as List;
-    final enabled = isEnabledOf(c);
-    final leading = c.length > 7 && c[7] != null
-        ? ((c[7] as Function)(context, _viewModel) as List)
+  Widget buildCard(BuildContext context, EffectDesc e, AppLocalizations l10n) {
+    final expandKey = e.expandKey;
+    final enabledId = e.enabledId;
+    final enabled = isEnabledOf(e);
+    final leading = e.leading != null
+        ? (e.leading!(context, _viewModel) as List)
             .map((w) => buildSchemaWidget(w, enabled))
             .toList()
         : null;
 
     if (enabledId == null) {
-      final s = sliders.single as List;
-      final id = s[0] as ParamID;
+      final p = e.params.single;
       return ControlCard(
-        icon: iconOf(c),
-        title: titleOf(c, l10n),
-        description: (c[3] as Function)(l10n) as String,
-        value: clampDouble(_viewModel.get<num>(id).toDouble(), (s[2] as num).toDouble(), (s[3] as num).toDouble()),
-        min: (s[2] as num).toDouble(),
-        max: (s[3] as num).toDouble(),
-        unit: s.length > 5 ? s[5] as String : '',
+        icon: e.icon,
+        title: e.title(l10n),
+        description: e.description(l10n),
+        value: clampDouble(_viewModel.get<num>(p.id).toDouble(), p.min, p.max),
+        min: p.min,
+        max: p.max,
+        unit: p.unit,
         expanded: _viewModel.isExpanded(expandKey!),
         onToggleExpand: () => _viewModel.toggleExpanded(expandKey),
-        onChanged: (v) => _viewModel.update(id, v),
+        onChanged: (v) => _viewModel.update(p.id, v),
       );
     }
 
     return GenericControlCard(
-      icon: iconOf(c),
-      title: titleOf(c, l10n),
-      subtitle: subtitleOf(c, l10n),
-      description: (c[3] as Function)(l10n) as String,
+      icon: e.icon,
+      title: e.title(l10n),
+      subtitle: e.subtitle != null ? e.subtitle!(_viewModel, l10n) : '',
+      description: e.description(l10n),
       enabled: enabled,
       expanded: expandKey == null ? null : _viewModel.isExpanded(expandKey),
       onToggleExpand: expandKey == null ? null : () => _viewModel.toggleExpanded(expandKey),
       onToggle: (v) => _viewModel.update(enabledId, v),
       children: [
         ...?leading,
-        for (final t in sliders) buildSlider(t, l10n, enabled),
+        for (final p in e.params) _buildSlider(p, l10n, enabled),
       ],
     );
   }
 
   /// Detail-pane children (Windows): leading schema widgets + sliders,
   /// already wrapped with the card's enabled state.
-  List<Widget> buildChildren(BuildContext context, List<dynamic> c, AppLocalizations l10n) {
-    final enabled = isEnabledOf(c);
-    final sliders = c[5] as List;
-    final leading = c.length > 7 && c[7] != null
-        ? ((c[7] as Function)(context, _viewModel) as List)
+  List<Widget> buildChildren(BuildContext context, EffectDesc e, AppLocalizations l10n) {
+    final enabled = isEnabledOf(e);
+    final leading = e.leading != null
+        ? (e.leading!(context, _viewModel) as List)
             .map((w) => buildSchemaWidget(w, enabled))
             .toList()
         : null;
     return [
       ...?leading,
-      for (final t in sliders) buildSlider(t, l10n, enabled),
+      for (final p in e.params) _buildSlider(p, l10n, enabled),
     ];
   }
 
@@ -181,24 +165,19 @@ class EffectCardRenderer {
     throw ArgumentError('Unknown widget schema node: $t');
   }
 
-  /// Renders one slider from its untyped tuple
-  /// `[id, label, min, max, divisions, unit?, isInt?, showDivider?]`.
-  Widget buildSlider(List<dynamic> t, AppLocalizations l10n, bool enabled) {
-    final id = t[0] as ParamID;
-    final min = (t[2] as num).toDouble();
-    final max = (t[3] as num).toDouble();
+  Widget _buildSlider(EffectParam p, AppLocalizations l10n, bool enabled) {
     return NeumorphicSlider(
-      label: (t[1] as Function)(l10n) as String,
-      value: clampDouble(_viewModel.get<num>(id).toDouble(), min, max),
-      min: min,
-      max: max,
-      unit: t.length > 5 ? t[5] as String : '',
-      divisions: t[4] as int,
+      label: p.label(l10n),
+      value: clampDouble(_viewModel.get<num>(p.id).toDouble(), p.min, p.max),
+      min: p.min,
+      max: p.max,
+      unit: p.unit,
+      divisions: p.divisions,
       enabled: enabled,
-      showDivider: t.length > 7 ? t[7] as bool : true,
-      onChanged: (v) => t.length > 6 && t[6] == true
-          ? _viewModel.update(id, v.toInt())
-          : _viewModel.update(id, v),
+      showDivider: p.showDivider,
+      onChanged: (v) => p.isInt
+          ? _viewModel.update(p.id, v.toInt())
+          : _viewModel.update(p.id, v),
     );
   }
 }

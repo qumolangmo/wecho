@@ -16,9 +16,9 @@
 /// along with Wecho.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter/material.dart';
-import '../l10n/app_localizations.dart';
-import '../models/apo_installer.dart';
-import '../styles/neumorphic_styles.dart';
+import '../../l10n/app_localizations.dart';
+import 'apo_installer.dart';
+import '../../styles/neumorphic_styles.dart';
 
 class ApoMaintenancePage extends StatefulWidget {
   const ApoMaintenancePage({super.key});

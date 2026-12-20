@@ -22,8 +22,8 @@ import '../l10n/app_localizations.dart';
 import '../components/ai_assistant_page.dart';
 import '../models/custom_ui_manager.dart';
 import '../view_models/dsp_controller_view_model.dart';
-import 'dsp_controller_android.dart';
-import 'dsp_controller_windows.dart';
+import '../platform/android/dsp_controller_android.dart';
+import '../platform/windows/dsp_controller_windows.dart';
 
 class LoadingScreen extends StatefulWidget {
   final DSPControllerViewModel viewModel;
@@ -128,18 +128,6 @@ class _LoadingScreenState extends State<LoadingScreen> {
   }
 
   Widget _buildLogo(ColorScheme colorScheme) {
-    final imagePath = widget.viewModel.loadingImagePath;
-
-    if (imagePath != null && imagePath.isNotEmpty) {
-      return Image.file(
-        File(imagePath),
-        height: 120,
-        width: 120,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => _buildDefaultLogo(colorScheme),
-      );
-    }
-
     return _buildDefaultLogo(colorScheme);
   }
 

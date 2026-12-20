@@ -28,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'audio_config.dart';
 import 'autoeq_index.dart';
 import 'custom_ui_manager.dart';
+import '../effects/effects.dart';
 import '../view_models/dsp_controller_view_model.dart';
 
 /* Echo host protocol directive headers. Declared once and referenced by
