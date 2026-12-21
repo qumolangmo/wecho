@@ -143,6 +143,13 @@ class DSPControllerViewModel {
           currentAudioOutput = output;
           if (autoOutputSwitch) {
             await _configManager.updateOutputDevice(output);
+            if (_configManager.deviceConfigCreated) {
+              // The new device had no persisted config, so the native side
+              // skipped applying it and the DSP is still running the previous
+              // device's params. The default was just persisted: force a
+              // native reload so DSP and UI stay in sync.
+              await _wcpi.reloadConfig(currentDeviceKey);
+            }
           }
           _notifyStateListeners();
         },

@@ -230,7 +230,7 @@ void run(float* in_l, float* in_r, float* out_l, float* out_r) {
             applyConfigFromJson(configJson)
             Log.i(TAG, "Applied config for device: $deviceName, key: $configKey")
         } else {
-            Log.w(TAG, "No config found for device: $deviceName, key: $configKey, using default")
+            Log.w(TAG, "No config found for device: $deviceName, key: $configKey; keeping current params (Flutter persists a default and reloads)")
         }
     }
 
@@ -251,7 +251,7 @@ void run(float* in_l, float* in_r, float* out_l, float* out_r) {
             applyConfigFromJson(configJson)
             Log.i(TAG, "Applied config for mode: $mode, key: $configKey")
         } else {
-            Log.w(TAG, "No config found for mode: $mode, key: $configKey, using default")
+            Log.w(TAG, "No config found for mode: $mode, key: $configKey; keeping current params (Flutter persists a default and reloads)")
         }
     }
 

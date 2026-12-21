@@ -157,14 +157,29 @@ class ConfigManager {
     return loadConfig(_currentDeviceKey);
   }
 
+  /// Whether the last [updateOutputDevice] switch persisted a fresh default
+  /// config because the new device had none saved yet.
+  bool deviceConfigCreated = false;
+
   Future<void> updateOutputDevice(String device) async {
     _currentDeviceName = device;
 
     final newDeviceKey = autoOutputSwitch ? sanitizeDeviceName(device) : 'disabled';
 
     if (newDeviceKey != _currentDeviceKey) {
+      deviceConfigCreated = false;
+      final configKey = '$_keyConfigPrefix$newDeviceKey';
+      final existed = _prefs.getString(configKey)?.isNotEmpty ?? false;
       _currentDeviceKey = newDeviceKey;
       final config = getCurrentConfig();
+      if (!existed) {
+        // The native side reads per-device configs straight from
+        // SharedPreferences when the output device changes; persist the
+        // default right away so a fresh device cannot leave the DSP running
+        // the previous device's params.
+        await saveConfig(newDeviceKey, config);
+        deviceConfigCreated = true;
+      }
       await onConfigChanged?.call(_currentDeviceKey, config);
     }
 
