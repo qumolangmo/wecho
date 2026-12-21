@@ -23,6 +23,7 @@ import 'effect_desc.dart';
 
 /// ── Multi-Band Limiter (no expandable content) ──
 final multiBandLimiterEffect = EffectDesc(
+  expandKey: 'multiBandLimiterExpanded',
   icon: Icons.keyboard_double_arrow_down,
   title: _title,
   description: _desc,

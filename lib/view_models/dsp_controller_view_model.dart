@@ -43,9 +43,73 @@ class DSPControllerViewModel {
 
   bool isExpanded(String key) => _expandedState[key] ?? false;
 
-  /// Data-driven description of every effect card on the main page, in
-  /// display order. The view renders the UI purely from this list.
-  final List<EffectDesc> effectCards = kEffectCards;
+  /* Home effect layout: user-defined card order (expand keys) and the set of
+   * hidden keys. An empty order falls back to the default kEffectCards
+   * order, so newly added effects automatically show up at the end.
+   */
+  List<String> _effectOrder = <String>[];
+  Set<String> _effectHidden = <String>{};
+
+  /// Every effect card in the merged display order (hidden ones included) —
+  /// the settings page uses this to arrange and toggle cards.
+  List<EffectDesc> get orderedEffectCards {
+    final byKey = {for (final c in kEffectCards) c.expandKey!: c};
+    final ordered = <EffectDesc>[];
+    for (final key in _effectOrder) {
+      final c = byKey.remove(key);
+      if (c != null) ordered.add(c);
+    }
+    // Keys missing from the saved order are appended in default order.
+    ordered.addAll(byKey.values);
+    return ordered;
+  }
+
+  /// Data-driven description of the effect cards shown on the main page:
+  /// user-defined order with hidden cards filtered out. The view renders the
+  /// UI purely from this list.
+  List<EffectDesc> get effectCards => orderedEffectCards
+      .where((c) => !_effectHidden.contains(c.expandKey))
+      .toList();
+
+  bool isEffectHidden(String expandKey) => _effectHidden.contains(expandKey);
+
+  /// Shows/hides one card on the main page and persists immediately.
+  Future<void> setEffectHidden(String expandKey, bool hidden) async {
+    if (hidden) {
+      _effectHidden.add(expandKey);
+    } else {
+      _effectHidden.remove(expandKey);
+    }
+    await _prefs.setStringList('homeEffectHidden', _effectHidden.toList());
+    _notifyStateListeners();
+  }
+
+  /// Reorders the merged card list from a ReorderableListView callback and
+  /// persists. The in-memory order and the UI refresh happen synchronously:
+  /// ReorderableListView plays its settle animation right after onReorder,
+  /// so an async update (awaiting the prefs platform call first) makes the
+  /// proxy snap back to the old order and then jump to the new one. Flutter
+  /// reorder semantics: when moving down, the displaced item is already
+  /// removed, so the index needs the -1 adjustment.
+  void reorderEffectCards(int oldIndex, int newIndex) {
+    final keys = orderedEffectCards.map((c) => c.expandKey!).toList();
+    if (oldIndex < 0 || oldIndex >= keys.length) return;
+    if (newIndex > oldIndex) newIndex--;
+    final key = keys.removeAt(oldIndex);
+    keys.insert(newIndex.clamp(0, keys.length), key);
+    _effectOrder = keys;
+    unawaited(_prefs.setString('homeEffectOrder', jsonEncode(_effectOrder)));
+    _notifyStateListeners();
+  }
+
+  /// Restores the default order and visibility of all cards.
+  Future<void> resetEffectLayout() async {
+    _effectOrder = <String>[];
+    _effectHidden = <String>{};
+    await _prefs.remove('homeEffectOrder');
+    await _prefs.remove('homeEffectHidden');
+    _notifyStateListeners();
+  }
 
   bool autoOutputSwitch = true;
   String currentAudioOutput = 'unknown';
@@ -469,6 +533,15 @@ class DSPControllerViewModel {
 
     autoOutputSwitch = _prefs.getBool('autoOutputSwitch') ?? true;
     masterEnabled = _prefs.getBool('masterEnabled') ?? true;
+    final savedOrder = _prefs.getString('homeEffectOrder');
+    if (savedOrder != null) {
+      final decoded = jsonDecode(savedOrder);
+      if (decoded is List) {
+        _effectOrder = decoded.whereType<String>().toList();
+      }
+    }
+    _effectHidden =
+        (_prefs.getStringList('homeEffectHidden') ?? <String>[]).toSet();
     await androidFeature.load();
     for (final effect in kEffectCards) {
       final key = effect.expandKey;

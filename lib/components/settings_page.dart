@@ -23,6 +23,7 @@ import 'package:wecho/l10n/app_localizations.dart';
 import '../platform/android/app_blacklist_page.dart';
 import '../platform/windows/apo_maintenance_page.dart';
 import 'ai_assistant_page.dart';
+import 'effect_layout_page.dart';
 import '../view_models/dsp_controller_view_model.dart';
 import '../styles/neumorphic_styles.dart';
 import '../models/app_theme.dart';
@@ -111,6 +112,32 @@ class _SettingsPageState extends State<SettingsPage> {
               _buildSectionTitle(l10n.appearance, colorScheme),
               const SizedBox(height: 12),
               _buildAppearanceCard(colorScheme),
+              const SizedBox(height: 24),
+              _buildSectionTitle(l10n.homeLayout, colorScheme),
+              const SizedBox(height: 12),
+              _buildSettingsCard(
+                children: [
+                  _buildDivider(colorScheme),
+                  _buildNavigationTile(
+                    icon: Icons.reorder,
+                    title: l10n.homeEffectLayout,
+                    subtitle: l10n.homeEffectLayoutDesc,
+                    count: viewModel.orderedEffectCards.length -
+                        viewModel.effectCards.length,
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => EffectLayoutPage(viewModel: viewModel),
+                        ),
+                      );
+                      setState(() {});
+                    },
+                    colorScheme: colorScheme,
+                  ),
+                ],
+                colorScheme: colorScheme,
+              ),
               if (!Platform.isWindows) ...[
                 const SizedBox(height: 24),
                 _buildSectionTitle(AppLocalizations.of(context)!.captureSettings, colorScheme),

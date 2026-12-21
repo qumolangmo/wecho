@@ -44,7 +44,12 @@ class _DspControllerWindowsState extends State<DspControllerWindows> {
   int _selectedIndex = 3;
 
   void _handleStateChanged() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      // Hiding/reordering cards in settings can invalidate the selection.
+      final count = _viewModel.effectCards.length;
+      if (_selectedIndex >= count) _selectedIndex = count > 0 ? count - 1 : 0;
+      setState(() {});
+    }
   }
 
   @override
