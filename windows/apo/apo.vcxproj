@@ -173,6 +173,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\native\effects\BassResonatorEffect.cpp" />
+    <ClCompile Include="..\..\native\effects\NaturalBassEffect.cpp" />
+    <ClCompile Include="..\..\native\effects\NaturalTrebleEffect.cpp" />
     <ClCompile Include="..\..\native\effects\FormantEffect.cpp" />
     <ClCompile Include="..\..\native\effects\BassEffect.cpp" />
     <ClCompile Include="..\..\native\effects\ChannelBalanceEffect.cpp" />

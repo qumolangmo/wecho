@@ -363,7 +363,11 @@ enum ParamID {
   formantEffectEnabled(bool),
   formantEffectGain(double),
   formantEffectQ(double),
-  formantEffectHarmonics(int);
+  formantEffectHarmonics(int),
+  naturalBassEffectEnabled(bool),
+  naturalBassEffectGain(double),
+  naturalTrebleEffectEnabled(bool),
+  naturalTrebleEffectGain(double);
 
   final Type type;
 
@@ -552,6 +556,10 @@ class AudioConfig {
     ParamID.formantEffectGain: 10.0,
     ParamID.formantEffectQ: 1.5,
     ParamID.formantEffectHarmonics: 4,
+    ParamID.naturalBassEffectEnabled: false,
+    ParamID.naturalBassEffectGain: 0.0,
+    ParamID.naturalTrebleEffectEnabled: false,
+    ParamID.naturalTrebleEffectGain: 0.0,
   };
 
   dynamic operator [](ParamID key) => _values[key];

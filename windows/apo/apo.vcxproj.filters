@@ -122,6 +122,12 @@
     <ClCompile Include="..\..\native\effects\BassResonatorEffect.cpp">
       <Filter>Exist Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\native\effects\NaturalBassEffect.cpp">
+      <Filter>Exist Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\native\effects\NaturalTrebleEffect.cpp">
+      <Filter>Exist Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\native\effects\FormantEffect.cpp">
       <Filter>Exist Source Files</Filter>
     </ClCompile>

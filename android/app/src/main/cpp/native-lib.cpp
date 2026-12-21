@@ -65,6 +65,8 @@ Java_com_qumolangmo_wecho_AudioProcess_nativeSetEffectParam(
             case DEVICE_SIMULATION_EFFECT_ENABLED:
             case BASS_RESONATOR_EFFECT_ENABLED:
             case FORMANT_EFFECT_ENABLED:
+            case NATURAL_BASS_EFFECT_ENABLED:
+            case NATURAL_TREBLE_EFFECT_ENABLED:
             {
 
                 bool boolValue = env->IsInstanceOf(value, env->FindClass("java/lang/Boolean"));
@@ -120,6 +122,8 @@ Java_com_qumolangmo_wecho_AudioProcess_nativeSetEffectParam(
             case BASS_RESONATOR_EFFECT_Q:
             case FORMANT_EFFECT_GAIN:
             case FORMANT_EFFECT_Q:
+            case NATURAL_BASS_EFFECT_GAIN:
+            case NATURAL_TREBLE_EFFECT_GAIN:
             {
                 bool isFloat = env->IsInstanceOf(value, env->FindClass("java/lang/Float"));
                 bool isDouble = env->IsInstanceOf(value, env->FindClass("java/lang/Double"));

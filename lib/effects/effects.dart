@@ -34,6 +34,8 @@ import 'global_gain.dart';
 import 'iir_equalizer.dart';
 import 'low_cut.dart';
 import 'multi_band_limiter.dart';
+import 'natural_bass.dart';
+import 'natural_treble.dart';
 import 'script_effect.dart';
 import 'virtual_bass.dart';
 
@@ -43,20 +45,29 @@ export 'effect_desc.dart';
 final List<EffectDesc> kEffectCards = [
   channelBalanceEffect,
   globalGainEffect,
-  multiBandLimiterEffect,
+
+  naturalBassEffect,
+  naturalTrebleEffect,
+  diffSurroundingEffect,
+  clarityEffect,
+  bassBoostEffect,
+
   compressorEffect,
+  multiBandLimiterEffect,
+
   deviceSimulationEffect,
   iirEqualizerEffect,
-  fdnReverbEffect,
-  diffSurroundingEffect,
-  bassBoostEffect,
-  lowCutEffect,
+
   bassResonatorEffect,
-  formantEnhancerEffect,
   virtualBassEffect,
-  clarityEffect,
-  evenHarmonicEffect,
+  lowCutEffect,
+
+  fdnReverbEffect,
   convolveReverbEffect,
+
+  evenHarmonicEffect,
+  formantEnhancerEffect,
+
   scriptEffect,
 ];
 
