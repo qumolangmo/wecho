@@ -423,8 +423,7 @@ class LoopbackUserService(
 
     // ── helpers ────────────────────────────────────────────────────────────
 
-    private fun fallbackRates(preferred: Int): List<Int> =
-        linkedSetOf(preferred, 48_000, 44_100).filter { it in 8_000..192_000 }
+    private fun fallbackRates(preferred: Int): List<Int> = listOf(preferred)
 
     private fun createSinkRecord(
         policyCls: Class<*>,
@@ -443,7 +442,7 @@ class LoopbackUserService(
         )
         // Manual record FIRST (data plane known-good on this ROM family);
         // canonical sink is the last-resort fallback.
-        val manual = createManualRecord(recFormat, registration, shellCtx, attempts = 16)
+        val manual = createManualRecord(recFormat, registration, shellCtx, attempts = 4)
         if (manual != null) return manual
         // Canonical fallback: AudioPolicy.createAudioRecordSink(mix)
         val sinkMethod = findMethod(policyCls, "createAudioRecordSink", mixCls)
@@ -702,6 +701,6 @@ class LoopbackUserService(
         const val WATCHDOG_POLL_MS = 500L
 
         /** Teardown when no keepalive arrives within this window. */
-        const val WATCHDOG_TIMEOUT_MS = 1000L
+        const val WATCHDOG_TIMEOUT_MS = 2000L
     }
 }
