@@ -64,7 +64,6 @@ Java_com_qumolangmo_wecho_AudioProcess_nativeSetEffectParam(
             case DIFF_SURROUNDING_EFFECT_ENABLED:
             case DEVICE_SIMULATION_EFFECT_ENABLED:
             case BASS_RESONATOR_EFFECT_ENABLED:
-            case FORMANT_EFFECT_ENABLED:
             case NATURAL_BASS_EFFECT_ENABLED:
             case NATURAL_TREBLE_EFFECT_ENABLED:
             {
@@ -89,7 +88,6 @@ Java_com_qumolangmo_wecho_AudioProcess_nativeSetEffectParam(
             case REVERB_EFFECT_PRE_DELAY:
             case REVERB_EFFECT_MATRIX_TYPE:
             case DIFF_SURROUNDING_EFFECT_DELAY_MS:
-            case FORMANT_EFFECT_HARMONICS:
             {
                 bool intValue = env->IsInstanceOf(value, env->FindClass("java/lang/Integer"));
                 if (intValue) {
@@ -120,8 +118,6 @@ Java_com_qumolangmo_wecho_AudioProcess_nativeSetEffectParam(
             case BASS_RESONATOR_EFFECT_GAIN:
             case BASS_RESONATOR_EFFECT_CENTER_FREQ:
             case BASS_RESONATOR_EFFECT_Q:
-            case FORMANT_EFFECT_GAIN:
-            case FORMANT_EFFECT_Q:
             case NATURAL_BASS_EFFECT_GAIN:
             case NATURAL_TREBLE_EFFECT_GAIN:
             {

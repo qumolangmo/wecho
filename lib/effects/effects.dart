@@ -29,7 +29,6 @@ import 'diff_surrounding.dart';
 import 'even_harmonic.dart';
 import 'effect_desc.dart';
 import 'fdn_reverb.dart';
-import 'formant_enhancer.dart';
 import 'global_gain.dart';
 import 'iir_equalizer.dart';
 import 'low_cut.dart';
@@ -66,7 +65,6 @@ final List<EffectDesc> kEffectCards = [
   convolveReverbEffect,
 
   evenHarmonicEffect,
-  formantEnhancerEffect,
 
   scriptEffect,
 ];
