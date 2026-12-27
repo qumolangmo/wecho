@@ -27,17 +27,17 @@ public:
     void stop();
 
     /* choose playback device. (during wecho settings page.)*/
-    void setPlaybackTarget(const std::string& sink_name);
+    void setPlaybackTarget(const std::string& device_name);
 
     std::string currentPlaybackTarget();
 
     void setTargetStore(const std::string& path) {
-        target_store_path_ = path;
+        target_store_path = path;
     }
 
     bool listOutputDevices(std::string& payload);
 
 private:
-    EngineState* state_ = nullptr;
-    std::string target_store_path_;
+    EngineState* engine_state = nullptr;
+    std::string target_store_path;
 };

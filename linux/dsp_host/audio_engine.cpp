@@ -22,7 +22,6 @@
 
 #include <atomic>
 #include <chrono>
-#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -50,24 +49,18 @@ extern "C" {
 
 namespace {
 
-constexpr int kChunkFrames = 512;
-constexpr int kChannels = 2;
-constexpr uint32_t kSampleRate = 48000;  // expected graph rate; logged if different
-constexpr const char* kSinkName = "wecho_dsp";
-constexpr const char* kSinkDesc = "Wecho DSP";
-constexpr const char* kAppId = "com.qumolangmo.wecho.engine";
-constexpr const char* kGroupName = "wecho_dsp";
-constexpr const char* kHostName = "wecho_dsp_host";
-constexpr const char* kFilterName = "wecho_dsp.filter";
+constexpr int chunk_frames = 512;
+constexpr int channels = 2;
+constexpr uint32_t sample_rate = 48000;  // expected graph rate; logged if different
+constexpr const char* sink_name = "wecho_dsp";
+constexpr const char* sink_desc = "Wecho DSP";
+constexpr const char* app_id = "com.qumolangmo.wecho.engine";
+constexpr const char* group_name = "wecho_dsp";
+constexpr const char* host_name = "wecho_dsp_host";
+constexpr const char* filter_name = "wecho_dsp.filter";
 
-struct PortSlot {
-    int pad;
-};
-
-/* Minimal synchronous wrapper around a pa_mainloop context, used only for
- * device enumeration (listOutputDevices) against pipewire-pulse. Every
- * control operation flips op_done in its callback and the caller pumps the
- * loop. */
+/* Synchronous pa_mainloop wrapper for device enumeration; callbacks flip
+ * op_done and the caller pumps the loop. */
 struct PulseWrap {
     pa_mainloop* ml = nullptr;
     pa_context* ctx = nullptr;
@@ -81,6 +74,8 @@ struct PulseWrap {
 
 std::mutex g_pump_mutex;
 
+/* Runs the pa_mainloop until the pending operation flips op_done (5 s cap).
+ * One call covers exactly one control operation. */
 void pump(PulseWrap& w) {
     std::lock_guard<std::mutex> lock(g_pump_mutex);
 
@@ -96,6 +91,7 @@ void pump(PulseWrap& w) {
     }
 }
 
+/* Connection-state callback: unblocks pump() once the context settles. */
 void ctxStateCb(pa_context* c, void* userdata) {
     auto* w = static_cast<PulseWrap*>(userdata);
     pa_context_state_t st = pa_context_get_state(c);
@@ -105,6 +101,8 @@ void ctxStateCb(pa_context* c, void* userdata) {
     }
 }
 
+/* server-info callback: captures the system default sink for the reply's
+ * is_default flag. */
 void serverInfoCb(pa_context*, const pa_server_info* info, void* userdata) {
     auto* w = static_cast<PulseWrap*>(userdata);
     w->default_sink = info->default_sink_name ? info->default_sink_name : "";
@@ -112,6 +110,7 @@ void serverInfoCb(pa_context*, const pa_server_info* info, void* userdata) {
     w->op_ok = true;
 }
 
+/* sink-list callback: collects every sink until the eol marker arrives. */
 void sinkListCb(pa_context*, const pa_sink_info* info, int eol, void* userdata) {
     auto* w = static_cast<PulseWrap*>(userdata);
     if (eol != 0) {
@@ -123,6 +122,7 @@ void sinkListCb(pa_context*, const pa_sink_info* info, int eol, void* userdata) 
     }
 }
 
+/* One-shot query of the current system default sink. */
 bool defaultSink(PulseWrap& w, std::string& name) {
     w.op_done = false;
     w.op_ok = false;
@@ -135,7 +135,7 @@ bool defaultSink(PulseWrap& w, std::string& name) {
     return true;
 }
 
-// Refreshes the sink list; false on lookup failure.
+/* Refreshes the sink list; false on lookup failure. */
 bool refreshSinkList(PulseWrap& w) {
     w.sink_names.clear();
     w.sink_descs.clear();
@@ -148,10 +148,8 @@ bool refreshSinkList(PulseWrap& w) {
     return w.op_ok;
 }
 
-/* Registry snapshot of the running PipeWire graph, maintained by the
- * registry listener on the loop thread. The router thread reads it (with the
- * loop lock held) to find nodes by name and to pair ports for the
- * link-factory. */
+/* One node in the registry snapshot (loop thread, read under the loop
+ * lock). */
 struct NodeEntry {
     std::string name;
     std::string media_class;
@@ -164,10 +162,8 @@ struct PortEntry {
     std::string channel;    // audio.channel: FL, FR, MONO, ...
 };
 
-/* Registry view of one pw link, refreshed from the proxy info event. The
- * gating logic keys off these entries exactly like EasyEffects'
- * StreamOutputEffects::apps_want_to_play(): the filter chain is attached only
- * while at least one link into the DSP sink is PW_LINK_STATE_ACTIVE. */
+/* One bound pw link; the gating opens only while a link into the sink is
+ * ACTIVE. */
 struct LinkEntry {
     uint32_t out_node = 0;
     uint32_t in_node = 0;
@@ -178,8 +174,7 @@ struct LinkEntry {
 
 }  // namespace
 
-/* Per-instance state. The type is declared (forward) in audio_engine.hpp and
- * completed here at global scope so AudioEngine::state_ refers to it. */
+/* All engine state, owned by AudioEngine between start() and stop(). */
 struct EngineState {
     PulseWrap w;
 
@@ -223,7 +218,7 @@ struct EngineState {
     std::string pending_target;
     std::string applied_target;
 
-    std::vector<float> in_tmp;   // kChunkFrames * kChannels, fixed after start()
+    std::vector<float> in_tmp;   // chunk_frames * channels, fixed after start()
     std::vector<float> out_tmp;
 
     uint32_t last_rate = 0;  // logged when the graph rate deviates
@@ -235,8 +230,8 @@ namespace {
  * pw core / registry / filter events (all fire on the thread loop)
  * ------------------------------------------------------------------------- */
 
-// The core fires "done" for PW_ID_CORE after every sync round trip; the
-// syncWait() helper parks on this.
+/* The core fires "done" for PW_ID_CORE after every sync round trip; the
+ * syncWait() helper parks on this. */
 void onCoreDone(void* data, uint32_t id, int) {
     auto* s = static_cast<EngineState*>(data);
     if (id == PW_ID_CORE) {
@@ -244,6 +239,7 @@ void onCoreDone(void* data, uint32_t id, int) {
     }
 }
 
+/* Core error callback: logs and unblocks a parked syncWait(). */
 void onCoreError(void* data, uint32_t id, int, int res, const char* message) {
     auto* s = static_cast<EngineState*>(data);
     if (id == PW_ID_CORE) {
@@ -252,6 +248,7 @@ void onCoreError(void* data, uint32_t id, int, int res, const char* message) {
     }
 }
 
+/* Static vtable of core events. */
 const struct pw_core_events* coreEvents() {
     static const struct pw_core_events ev = [] {
         struct pw_core_events e{};
@@ -263,6 +260,7 @@ const struct pw_core_events* coreEvents() {
     return &ev;
 }
 
+/* Link-info callback: refreshes endpoints and state for the gating logic. */
 void onLinkInfo(void* object, const struct pw_link_info* info) {
     auto* e = static_cast<LinkEntry*>(object);
     e->out_node = info->output_node_id;
@@ -270,6 +268,7 @@ void onLinkInfo(void* object, const struct pw_link_info* info) {
     e->state = static_cast<int>(info->state);
 }
 
+/* Static vtable of link events. */
 const struct pw_link_events* linkEvents() {
     static const struct pw_link_events ev = [] {
         struct pw_link_events e{};
@@ -280,6 +279,10 @@ const struct pw_link_events* linkEvents() {
     return &ev;
 }
 
+/* Registry callback: maintains the node/port/link/client snapshot for the
+ * whole engine lifetime (loop thread). Link globals are bound so their info
+ * events drive the gating; WirePlumber client globals schedule the restart
+ * bounce. */
 void onRegistryGlobal(void* data, uint32_t id, uint32_t, const char* type, uint32_t,
                       const struct spa_dict* props) {
     auto* s = static_cast<EngineState*>(data);
@@ -300,17 +303,16 @@ void onRegistryGlobal(void* data, uint32_t id, uint32_t, const char* type, uint3
         if (const char* v = spa_dict_lookup(props, PW_KEY_AUDIO_CHANNEL)) e.channel = v;
         s->ports[id] = std::move(e);
     } else if (std::strcmp(type, PW_TYPE_INTERFACE_Link) == 0) {
-        // Bind every link like EasyEffects' LinkManager does: the info event
-        // carries the link state and endpoints needed by the gating logic.
         auto* proxy = static_cast<pw_link*>(
-            pw_registry_bind(s->registry, id, PW_TYPE_INTERFACE_Link, PW_VERSION_LINK, 0));
+            pw_registry_bind(s->registry, id, PW_TYPE_INTERFACE_Link, PW_VERSION_LINK, 0)
+        );
+
         if (proxy) {
             LinkEntry& e = s->links[id];
             e.proxy = proxy;
             pw_link_add_listener(proxy, &e.hook, linkEvents(), &e);
         }
     } else if (std::strcmp(type, PW_TYPE_INTERFACE_Client) == 0 && props) {
-        // Track WirePlumber restarts (see the EngineState recovery notes).
         const char* name = spa_dict_lookup(props, PW_KEY_APP_NAME);
         if (name && std::strncmp(name, "WirePlumber", 11) == 0 &&
             s->wp_client_gids.insert(id).second && s->wp_client_gids.size() == 1) {
@@ -321,6 +323,8 @@ void onRegistryGlobal(void* data, uint32_t id, uint32_t, const char* type, uint3
     }
 }
 
+/* Registry removal callback: drops the snapshot entry and unbinds the link
+ * proxy. */
 void onRegistryGlobalRemoved(void* data, uint32_t id) {
     auto* s = static_cast<EngineState*>(data);
     s->nodes.erase(id);
@@ -334,6 +338,7 @@ void onRegistryGlobalRemoved(void* data, uint32_t id) {
     }
 }
 
+/* Static vtable of registry events. */
 const struct pw_registry_events* registryEvents() {
     static const struct pw_registry_events ev = [] {
         struct pw_registry_events e{};
@@ -345,15 +350,15 @@ const struct pw_registry_events* registryEvents() {
     return &ev;
 }
 
+/* Filter state callback: log only. */
 void onFilterState(void*, enum pw_filter_state old, enum pw_filter_state state, const char* error) {
     LOG_I("audio: filter state %s -> %s%s%s", pw_filter_state_as_string(old),
           pw_filter_state_as_string(state), error ? ": " : "", error ? error : "");
 }
 
-/* The graph tick. The filter is fully wired once both link sets exist;
- * before that, whichever port is unlinked yields a null buffer from
- * pw_filter_get_dsp_buffer() and the missing side is filled with silence so
- * the device never sees stale memory. */
+/* RT process callback, once per graph cycle while the filter is connected:
+ * feeds the sink input through AudioProcessor in chunk_frames blocks and
+ * writes the device output. An unlinked side is silenced. */
 void onFilterProcess(void* data, struct spa_io_position* position) {
     auto* s = static_cast<EngineState*>(data);
     if (!position) {
@@ -364,10 +369,10 @@ void onFilterProcess(void* data, struct spa_io_position* position) {
     if (n == 0 || rate == 0) {
         return;
     }
-    if (rate != kSampleRate && rate != s->last_rate) {
+    if (rate != sample_rate && rate != s->last_rate) {
         LOG_E("audio: graph rate is %u Hz, effects are configured for %u Hz "
               "(system-level setting; audio will be pitch-shifted)",
-              rate, kSampleRate);
+              rate, sample_rate);
     }
     s->last_rate = rate;
 
@@ -387,9 +392,9 @@ void onFilterProcess(void* data, struct spa_io_position* position) {
 
     uint32_t done = 0;
     while (done < n) {
-        // AudioProcessor must be fed in chunks of kChunkFrames (AudioStream
-        // pins samples_per_channel), the last one possibly smaller.
-        const uint32_t chunk = SPA_MIN(static_cast<uint32_t>(kChunkFrames), n - done);
+        // Feed AudioProcessor in chunk_frames blocks (AudioStream pins
+        // samples_per_channel); the last block may be smaller.
+        const uint32_t chunk = SPA_MIN(static_cast<uint32_t>(chunk_frames), n - done);
         for (uint32_t i = 0; i < chunk; i++) {
             const float l = in_l[done + i];
             const float r = in_r[done + i];
@@ -397,7 +402,7 @@ void onFilterProcess(void* data, struct spa_io_position* position) {
             s->in_tmp[i * 2 + 1] = r;
         }
         AudioProcessor::getInstance().process(s->in_tmp.data(), s->out_tmp.data(),
-                                              static_cast<int>(chunk * kChannels));
+                                              static_cast<int>(chunk * channels));
         for (uint32_t i = 0; i < chunk; i++) {
             const float l = s->out_tmp[i * 2];
             const float r = s->out_tmp[i * 2 + 1];
@@ -408,6 +413,7 @@ void onFilterProcess(void* data, struct spa_io_position* position) {
     }
 }
 
+/* Static vtable of filter events. */
 const struct pw_filter_events* filterEvents() {
     static const struct pw_filter_events ev = [] {
         struct pw_filter_events e{};
@@ -419,18 +425,16 @@ const struct pw_filter_events* filterEvents() {
     return &ev;
 }
 
-/* ---------------------------------------------------------------------------
- * link-factory helpers (all require the thread loop lock to be held)
- * ------------------------------------------------------------------------- */
-
-// Round trip to the server so a failed link creation surfaces before the
-// caller stores the proxy.
+/* Round trip to the server so a failed link creation surfaces before the
+ * caller stores the proxy. Caller holds the loop lock. */
 void syncWait(EngineState* s) {
     if (pw_core_sync(s->core, PW_ID_CORE, 0) >= 0) {
         pw_thread_loop_wait(s->loop);
     }
 }
 
+/* Looks up a node by name among the Audio/Sink globals. Caller holds the
+ * loop lock. */
 const NodeEntry* findNode(const EngineState* s, const std::string& name, uint32_t* gid) {
     for (const auto& [gid_it, n] : s->nodes) {
         if (n.name == name && n.media_class == "Audio/Sink") {
@@ -443,6 +447,8 @@ const NodeEntry* findNode(const EngineState* s, const std::string& name, uint32_
     return nullptr;
 }
 
+/* Collects the snapshot ports of one node in one direction. Caller holds the
+ * loop lock. */
 std::vector<PortEntry> nodePorts(const EngineState* s, uint32_t node_id, const char* direction) {
     std::vector<PortEntry> out;
     for (const auto& [gid, p] : s->ports) {
@@ -453,9 +459,8 @@ std::vector<PortEntry> nodePorts(const EngineState* s, uint32_t node_id, const c
     return out;
 }
 
-/* Pairs ports the way EasyEffects' find_matching_ports does: by audio
- * channel when every channel on both sides is a known stereo one, otherwise
- * by port index. MONO matches anything. */
+/* Pairs ports by audio.channel when both sides are known stereo channels,
+ * else by port index; MONO matches anything. Pure function. */
 std::vector<std::pair<PortEntry, PortEntry>> matchPorts(const std::vector<PortEntry>& outs,
                                                         const std::vector<PortEntry>& ins) {
     const auto known = [](const std::string& ch) {
@@ -483,6 +488,8 @@ std::vector<std::pair<PortEntry, PortEntry>> matchPorts(const std::vector<PortEn
     return pairs;
 }
 
+/* Creates one link-factory link between two ports; the proxy lives as long
+ * as we hold it (object.linger=false). Caller holds the loop lock. */
 pw_proxy* createLink(EngineState* s, const PortEntry& out, const PortEntry& in) {
     pw_properties* props = pw_properties_new(nullptr, nullptr);
     if (!props) {
@@ -503,6 +510,8 @@ pw_proxy* createLink(EngineState* s, const PortEntry& out, const PortEntry& in) 
     return proxy;
 }
 
+/* Destroys every held link proxy, unlinking the chain. Caller holds the loop
+ * lock. */
 void destroyLinks(std::vector<pw_proxy*>& list) {
     for (auto* proxy : list) {
         if (proxy) {
@@ -512,9 +521,9 @@ void destroyLinks(std::vector<pw_proxy*>& list) {
     list.clear();
 }
 
-/* Links every matched port pair of two nodes and returns the created
- * proxies. The caller checks the count (EasyEffects requires exactly the
- * stereo pair, else the rebuild aborts) and owns the returned proxies. */
+/* Links every matched port pair between two nodes; returns the created
+ * proxies for the caller to verify (stereo pair) and own. Caller holds the
+ * loop lock. */
 std::vector<pw_proxy*> linkSide(EngineState* s, const char* what, uint32_t out_node,
                                 uint32_t in_node) {
     std::vector<pw_proxy*> created;
@@ -540,24 +549,21 @@ std::vector<pw_proxy*> linkSide(EngineState* s, const char* what, uint32_t out_n
     return created;
 }
 
-/* Creates the virtual sink: a server-side adapter node, property for
- * property EasyEffects' load_virtual_devices() sink (pw_node_manager.cpp).
- * Nothing beyond what EE sets — no session.suspend-timeout-seconds override
- * and no permanently pinned client links (see routerLoop). Caller holds the
- * thread loop lock. Safe to call again after destroying a previous sink
- * (WirePlumber restart recovery). */
+/* Creates the server-side adapter sink; re-callable after a bounce. Caller
+ * holds the loop lock; the proxy keeps the device alive for the engine
+ * lifetime. */
 bool createSink(EngineState* s) {
     pw_properties* props = pw_properties_new(nullptr, nullptr);
     if (!props) {
         return false;
     }
-    pw_properties_set(props, PW_KEY_APP_ID, kAppId);
+    pw_properties_set(props, PW_KEY_APP_ID, app_id);
     pw_properties_set(props, PW_KEY_MEDIA_CLASS, "Audio/Sink");
-    pw_properties_set(props, PW_KEY_NODE_NAME, kSinkName);
-    pw_properties_set(props, PW_KEY_NODE_DESCRIPTION, kSinkDesc);
+    pw_properties_set(props, PW_KEY_NODE_NAME, sink_name);
+    pw_properties_set(props, PW_KEY_NODE_DESCRIPTION, sink_desc);
     pw_properties_set(props, PW_KEY_NODE_VIRTUAL, "true");
-    pw_properties_set(props, PW_KEY_NODE_GROUP, kGroupName);
-    pw_properties_set(props, PW_KEY_NODE_LINK_GROUP, kGroupName);
+    pw_properties_set(props, PW_KEY_NODE_GROUP, group_name);
+    pw_properties_set(props, PW_KEY_NODE_LINK_GROUP, group_name);
     pw_properties_set(props, "factory.name", "support.null-audio-sink");
     pw_properties_set(props, "audio.position", "FL,FR");
     pw_properties_set(props, "monitor.channel-volumes", "false");
@@ -574,6 +580,9 @@ bool createSink(EngineState* s) {
     return true;
 }
 
+/* Tears down every pw object in reverse creation order: held links, bound
+ * link snapshots, filter, sink, registry, core, context. Caller holds the
+ * loop lock; called from stop() and the start() failure path. */
 void teardownLocked(EngineState* s) {
     destroyLinks(s->playback_links);
     destroyLinks(s->capture_links);
@@ -613,6 +622,11 @@ void teardownLocked(EngineState* s) {
     }
 }
 
+/* Router thread body, from start() until stop(): a 100 ms tick that bounces
+ * the sink after a WirePlumber restart, applies the EE gating (chain
+ * attached only while an app link into the sink is ACTIVE) and (re)builds
+ * the link-factory chain towards pending_target. Takes the loop lock each
+ * tick. */
 void routerLoop(EngineState* s) {
     while (s->running.load(std::memory_order_acquire)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -634,17 +648,13 @@ void routerLoop(EngineState* s) {
 
         const uint32_t fid = s->filter ? pw_filter_get_node_id(s->filter) : 0;
         uint32_t sink_gid = 0;
-        const NodeEntry* sink = findNode(s, kSinkName, &sink_gid);
+        const NodeEntry* sink = findNode(s, sink_name, &sink_gid);
 
-        // ---- WirePlumber restart recovery: bounce the pre-existing sink
-        // once so WP's si-audio-adapter gets a fresh node that it can
-        // actually activate (see the EngineState recovery notes). ----
         if (s->bounce_pending &&
             std::chrono::steady_clock::now() >= s->bounce_at) {
             s->bounce_pending = false;
-            // The 2 s margin separates a genuine WP restart (sink existed
-            // long before) from the WP client globals that arrive right
-            // after our own startup, which must not trigger a bounce.
+            // 2 s margin against the client globals that arrive right after
+            // our own startup.
             if (sink && s->sink_proxy &&
                 s->sink_created_at + std::chrono::seconds(2) <
                     s->wp_client_seen_at) {
@@ -708,8 +718,8 @@ void routerLoop(EngineState* s) {
         }
 
         if (s->playback_links.empty() && s->capture_links.empty() && dev_ready && sink_ready) {
-            // Playback side first, capture side second (EasyEffects links the
-            // chain in reverse order towards the output device).
+            // Playback side first, capture side second: the chain is built
+            // in reverse order towards the output device.
             auto playback = linkSide(s, "playback", fid, dev_gid);
             if (playback.size() < 2) {
                 // Device ports still forming or not a stereo pair: retry.
@@ -733,6 +743,8 @@ void routerLoop(EngineState* s) {
     }
 }
 
+/* Adds one mono DSP port to the filter; props ownership moves to the
+ * filter. */
 void* addPort(pw_filter* filter, enum pw_direction dir, const char* name, const char* channel) {
     pw_properties* props = pw_properties_new(nullptr, nullptr);
     if (!props) {
@@ -743,78 +755,79 @@ void* addPort(pw_filter* filter, enum pw_direction dir, const char* name, const 
     pw_properties_set(props, PW_KEY_AUDIO_CHANNEL, channel);
     // Props ownership moves to the filter; the returned port_data is the
     // handle used by pw_filter_get_dsp_buffer() in the process callback.
-    return pw_filter_add_port(filter, dir, PW_FILTER_PORT_FLAG_MAP_BUFFERS, sizeof(PortSlot),
+    return pw_filter_add_port(filter, dir, PW_FILTER_PORT_FLAG_MAP_BUFFERS, 0,
                               props, nullptr, 0);
 }
 
 }  // namespace
 
+/* Builds the whole audio plane (pulse control context, pw thread loop,
+ * registry snapshot, adapter sink, DSP filter) and starts the router thread.
+ * The engine state lives until stop(); on any failure everything created so
+ * far is released and false is returned. */
 bool AudioEngine::start() {
     auto* state = new EngineState();
-    state_ = state;
+    engine_state = state;
 
     // Pulse control context for device enumeration.
     PulseWrap& w = state->w;
+
+    // Shared failure path: release whatever pulse pieces were created and
+    // reset the engine pointer.
+    auto fail = [this, state, &w]() -> bool {
+        if (w.ctx) {
+            pa_context_disconnect(w.ctx);
+            pa_context_unref(w.ctx);
+        }
+        if (w.ml) {
+            pa_mainloop_free(w.ml);
+        }
+        delete state;
+        engine_state = nullptr;
+        return false;
+    };
+
     w.ml = pa_mainloop_new();
     if (!w.ml) {
         LOG_E("audio: pa_mainloop_new failed");
-        delete state;
-        state_ = nullptr;
-        return false;
+        return fail();
     }
-    w.ctx = pa_context_new(pa_mainloop_get_api(w.ml), kHostName);
+    w.ctx = pa_context_new(pa_mainloop_get_api(w.ml), host_name);
     if (!w.ctx) {
         LOG_E("audio: pa_context_new failed");
-        pa_mainloop_free(w.ml);
-        delete state;
-        state_ = nullptr;
-        return false;
+        return fail();
     }
     pa_context_set_state_callback(w.ctx, ctxStateCb, &w);
 
     if (pa_context_connect(w.ctx, nullptr, PA_CONTEXT_NOFLAGS, nullptr) < 0) {
         LOG_E("audio: pa_context_connect failed: %s", pa_strerror(pa_context_errno(w.ctx)));
-        pa_context_unref(w.ctx);
-        pa_mainloop_free(w.ml);
-        delete state;
-        state_ = nullptr;
-        return false;
+        return fail();
     }
 
     pump(w);
     if (!w.op_ok) {
         LOG_E("audio: server connection failed: %s", pa_strerror(pa_context_errno(w.ctx)));
-        pa_context_disconnect(w.ctx);
-        pa_context_unref(w.ctx);
-        pa_mainloop_free(w.ml);
-        delete state;
-        state_ = nullptr;
-        return false;
+        return fail();
     }
 
     std::string saved;
-    std::ifstream store(target_store_path_);
+    std::ifstream store(target_store_path);
     if (store) {
         std::getline(store, saved);
     }
-    if (saved == kSinkName) {
+    if (saved == sink_name) {
         saved.clear();
     }
 
-    float warm[kChunkFrames * kChannels]{};
-    AudioProcessor::getInstance().process(warm, warm, kChunkFrames * kChannels);
+    float warm[chunk_frames * channels]{};
+    AudioProcessor::getInstance().process(warm, warm, chunk_frames * channels);
 
     pw_init(nullptr, nullptr);
 
     state->loop = pw_thread_loop_new("wecho-dsp", nullptr);
     if (!state->loop) {
         LOG_E("audio: pw_thread_loop_new failed");
-        pa_context_disconnect(w.ctx);
-        pa_context_unref(w.ctx);
-        pa_mainloop_free(w.ml);
-        delete state;
-        state_ = nullptr;
-        return false;
+        return fail();
     }
     pw_thread_loop_start(state->loop);
 
@@ -843,8 +856,7 @@ bool AudioEngine::start() {
             LOG_E("audio: pw_core_get_registry failed");
             ok = false;
         } else {
-            pw_registry_add_listener(state->registry, &state->registry_hook, registryEvents(),
-                                     state);
+            pw_registry_add_listener(state->registry, &state->registry_hook, registryEvents(), state);
             state->registry_hooked = true;
         }
     }
@@ -858,17 +870,17 @@ bool AudioEngine::start() {
         if (!props) {
             ok = false;
         } else {
-            pw_properties_set(props, PW_KEY_APP_ID, kAppId);
-            pw_properties_set(props, PW_KEY_NODE_NAME, kFilterName);
+            pw_properties_set(props, PW_KEY_APP_ID, app_id);
+            pw_properties_set(props, PW_KEY_NODE_NAME, filter_name);
             pw_properties_set(props, PW_KEY_NODE_DESCRIPTION, "Wecho DSP engine");
             pw_properties_set(props, PW_KEY_MEDIA_TYPE, "Audio");
             pw_properties_set(props, PW_KEY_MEDIA_CATEGORY, "Duplex");
             pw_properties_set(props, PW_KEY_MEDIA_ROLE, "DSP");
-            pw_properties_set(props, PW_KEY_NODE_GROUP, kGroupName);
-            pw_properties_set(props, PW_KEY_NODE_LINK_GROUP, kGroupName);
+            pw_properties_set(props, PW_KEY_NODE_GROUP, group_name);
+            pw_properties_set(props, PW_KEY_NODE_LINK_GROUP, group_name);
             /* Passive links: the chain must not keep the output device awake when nothing plays into the sink. */
             pw_properties_set(props, PW_KEY_NODE_PASSIVE, "true");
-            state->filter = pw_filter_new(state->core, kFilterName, props);
+            state->filter = pw_filter_new(state->core, filter_name, props);
             if (!state->filter) {
                 LOG_E("audio: failed to create the DSP filter");
                 ok = false;
@@ -907,17 +919,11 @@ bool AudioEngine::start() {
         pw_thread_loop_unlock(state->loop);
         pw_thread_loop_stop(state->loop);
         pw_thread_loop_destroy(state->loop);
-        state->loop = nullptr;
-        pa_context_disconnect(w.ctx);
-        pa_context_unref(w.ctx);
-        pa_mainloop_free(w.ml);
-        delete state;
-        state_ = nullptr;
-        return false;
+        return fail();
     }
 
-    state->in_tmp.resize(kChunkFrames * kChannels);
-    state->out_tmp.resize(kChunkFrames * kChannels);
+    state->in_tmp.resize(chunk_frames * channels);
+    state->out_tmp.resize(chunk_frames * channels);
     {
         std::lock_guard<std::mutex> lock(state->target_mutex);
         state->pending_target = saved;
@@ -929,41 +935,47 @@ bool AudioEngine::start() {
         LOG_I("audio: restored playback target %s", saved.c_str());
     }
     LOG_I("audio: sink '%s' (server adapter, FL/FR) + DSP filter registered (%u Hz, %d frames/chunk)",
-          kSinkName, kSampleRate, kChunkFrames);
+          sink_name, sample_rate, chunk_frames);
     return true;
 }
 
-void AudioEngine::setPlaybackTarget(const std::string& sink_name) {
-    auto* state = state_;
-    if (!state || sink_name.empty() || sink_name == kSinkName) {
+/* Control-plane entry, called from the ControlServer thread: records the
+ * pending target and persists it; the router thread applies it within one
+ * tick. No-op before start() or for the sink's own name. */
+void AudioEngine::setPlaybackTarget(const std::string& device_name) {
+    auto* state = engine_state;
+    if (!state || device_name.empty() || device_name == sink_name) {
         return;
     }
     {
         std::lock_guard<std::mutex> lock(state->target_mutex);
-        state->pending_target = sink_name;
+        state->pending_target = device_name;
     }
     // The router thread picks the change up within one tick: it unlinks the
     // old device and links the new one with fresh link-factory links.
-    std::ofstream out(target_store_path_, std::ios::trunc);
+    std::ofstream out(target_store_path, std::ios::trunc);
     if (out) {
-        out << sink_name;
+        out << device_name;
     }
-    LOG_I("audio: playback target set to %s", sink_name.c_str());
+    LOG_I("audio: playback target set to %s", device_name.c_str());
 }
 
+/* Control-plane entry: the device the user picked; empty until the first
+ * choice. */
 std::string AudioEngine::currentPlaybackTarget() {
-    auto* state = state_;
+    auto* state = engine_state;
     if (!state) {
         return {};
     }
     std::lock_guard<std::mutex> lock(state->target_mutex);
-    // The device the user picked, or the one currently linked when the host
-    // is following the system default.
-    return state->pending_target.empty() ? state->applied_target : state->pending_target;
+    return state->pending_target;
 }
 
+/* Control-plane entry: synchronous sink enumeration over the pulse context,
+ * emitted as "name\tdescription\tis_default" lines with our own sink
+ * excluded. Blocks the caller up to the pump timeout. */
 bool AudioEngine::listOutputDevices(std::string& payload) {
-    auto* state = state_;
+    auto* state = engine_state;
     if (!state) {
         return false;
     }
@@ -980,7 +992,7 @@ bool AudioEngine::listOutputDevices(std::string& payload) {
 
     payload.clear();
     for (size_t i = 0; i < w.sink_names.size(); i++) {
-        if (w.sink_names[i] == kSinkName) {
+        if (w.sink_names[i] == sink_name) {
             continue;  // our own entry sink is not a selectable output
         }
         payload.append(w.sink_names[i]);
@@ -993,8 +1005,11 @@ bool AudioEngine::listOutputDevices(std::string& payload) {
     return true;
 }
 
+/* Joins the router thread, tears the pw graph down and frees the pulse
+ * context. Terminal: the engine cannot be started again on this instance
+ * (start() allocates a fresh state). */
 void AudioEngine::stop() {
-    auto* state = state_;
+    auto* state = engine_state;
     if (!state) {
         return;
     }
@@ -1025,6 +1040,6 @@ void AudioEngine::stop() {
     }
 
     delete state;
-    state_ = nullptr;
+    engine_state = nullptr;
     LOG_I("audio: engine stopped");
 }

@@ -30,7 +30,6 @@ endif()
 add_executable(wecho_dsp_host
     main.cpp
     audio_engine.cpp
-    tcc_compat.c
 )
 
 target_include_directories(wecho_dsp_host PRIVATE
@@ -54,12 +53,4 @@ target_link_libraries(wecho_dsp_host PRIVATE
 target_compile_definitions(wecho_dsp_host PRIVATE
     WECHO_HOST_TCC_DIR="${TCC_DIR}"
     WECHO_DSP_API_HEADER="${CMAKE_CURRENT_SOURCE_DIR}/../../native/scripting/wecho_dsp_c_api.h"
-)
-
-# tcc_compat.c adapts the legacy single-arg tcc API (used by native's
-# ScriptEffect) onto the 0.9.27 two-arg ABI; see tcc_compat.c for details.
-target_link_options(wecho_dsp_host PRIVATE
-    "-Wl,--wrap=tcc_relocate"
-    "-Wl,--wrap=tcc_set_options"
-    "-Wl,--wrap=tcc_delete"
 )
