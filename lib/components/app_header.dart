@@ -58,7 +58,7 @@ class _AppHeaderState extends State<AppHeader> with WindowListener {
   @override
   void initState() {
     super.initState();
-    if (Platform.isWindows) {
+    if (Platform.isWindows || Platform.isLinux) {
       windowManager.addListener(this);
       windowManager.isMaximized().then((v) {
         if (mounted) {
@@ -73,7 +73,7 @@ class _AppHeaderState extends State<AppHeader> with WindowListener {
   @override
   void dispose() {
     _pipeTimer?.cancel();
-    if (Platform.isWindows) {
+    if (Platform.isWindows || Platform.isLinux) {
       windowManager.removeListener(this);
     }
     super.dispose();
@@ -165,6 +165,7 @@ class _AppHeaderState extends State<AppHeader> with WindowListener {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isDesktop = Platform.isWindows || Platform.isLinux;
     final isWindows = Platform.isWindows;
     if (isWindows) {
       _checkApoVersion();
@@ -182,7 +183,7 @@ class _AppHeaderState extends State<AppHeader> with WindowListener {
             letterSpacing: 1,
           ),
         ),
-        if (isWindows) ...[
+        if (isDesktop) ...[
           const SizedBox(width: 8),
           Container(
             width: 8,
@@ -238,7 +239,7 @@ class _AppHeaderState extends State<AppHeader> with WindowListener {
     );
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 4, isWindows ? 0 : 20, 4),
+      padding: EdgeInsets.fromLTRB(20, 4, isDesktop ? 0 : 20, 4),
       child: Stack(
         children: [
           /* Title absolutely centered against the full window width; the
@@ -247,7 +248,7 @@ class _AppHeaderState extends State<AppHeader> with WindowListener {
            */
           Positioned.fill(
             child: GestureDetector(
-              onDoubleTap: isWindows ? _toggleMaximize : null,
+              onDoubleTap: isDesktop ? _toggleMaximize : null,
               child: DragToMoveArea(
                 child: Center(child: title),
               ),
@@ -271,7 +272,7 @@ class _AppHeaderState extends State<AppHeader> with WindowListener {
                 ),
               ),
             ),
-          if (isWindows)
+          if (isDesktop)
             Align(
               alignment: Alignment.centerRight,
               child: Row(

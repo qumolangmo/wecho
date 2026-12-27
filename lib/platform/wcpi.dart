@@ -30,6 +30,9 @@ enum WcpiTransport {
 
   /// Windows: named pipe server to the APO host process.
   pipeServer,
+
+  /// Linux: Unix domain socket to the DSP host daemon.
+  unixSocket,
 }
 
 /// Wecho Cross-Platform interface (WCPI).
@@ -38,8 +41,8 @@ enum WcpiTransport {
 /// - [invoke] — Dart calls the native side.
 /// - [recv]   — the native side pushes events into Dart.
 ///
-/// Each platform (android/, windows/; ios/linux/macos pending investigation)
-/// provides a [WCPI] subclass. Methods not implemented on a platform keep the
+/// Each platform (android/, windows/, linux/) provides a [WCPI] subclass.
+/// Methods not implemented on a platform keep the
 /// base-class defaults (null / false / empty stream), so subclasses only
 /// override what they actually support. UI-level capabilities (pages,
 /// feature toggles) are listed at the bottom and branch on `Platform.isXxx`
@@ -66,7 +69,7 @@ abstract class WCPI {
   /// hardcodes 48 kHz / 32-bit today; a native method does not exist yet.
   Future<WcpiAudioFormat?> getAudioFormat() async => null;
 
-  /// Current audio output device, e.g. 'Speaker (Realtek...)'. 
+  /// Current audio output device, e.g. 'Speaker (Realtek...)'.
   /// Currently Android only.
   Future<String?> getCurrentOutput() async => null;
 
@@ -86,6 +89,18 @@ abstract class WCPI {
 
   /// Ask the native side to reload the config for [deviceKey]. Both platforms.
   Future<bool> reloadConfig(String deviceKey) async => false;
+
+  /// Real output devices seen by the DSP host (the Wecho DSP entry sink is
+  /// excluded). Linux only; the settings page lets the user pick one as the
+  /// actual playback device.
+  Future<List<WcpiOutputDevice>?> listOutputDevices() async => null;
+
+  /// Sets the DSP host's playback device by sink name. Linux only.
+  Future<bool> setOutputDevice(String name) async => false;
+
+  /// Sink name of the playback device currently applied by the DSP host
+  /// ("" when none). Linux only.
+  Future<String?> getOutputDevice() async => null;
 
   /// Read a bundled asset file through the native side. Both platforms.
   Future<String?> readAssetFile(String relPath) async => null;
@@ -174,15 +189,33 @@ class WcpiAudioFormat {
   final int playbackBitDepth;
 }
 
+/// One selectable real output device reported by [WCPI.listOutputDevices].
+class WcpiOutputDevice {
+  const WcpiOutputDevice({
+    required this.name,
+    required this.description,
+    required this.isDefault,
+  });
+
+  /// Pulse sink name, used as the key for setOutputDevice / persistence.
+  final String name;
+
+  /// Human-readable device description for the settings UI.
+  final String description;
+
+  /// Whether the device is currently the system default (control center).
+  final bool isDefault;
+}
+
 // ── Transport: MethodChannel bridge (used by the channel-based platform
 //    implementations until the pipe server transport lands) ────────────────
 
 abstract class DspPlatformBridge {
   factory DspPlatformBridge() {
-    if (Platform.isWindows) {
+    if (Platform.isWindows || Platform.isLinux) {
       return MethodChannelBridge('wecho_dsp');
     }
-    // Android runner. Adjust here when a Linux runner lands.
+    // Android runner.
     return MethodChannelBridge('audio_capture');
   }
 

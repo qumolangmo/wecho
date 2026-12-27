@@ -68,11 +68,12 @@ class _LoadingScreenState extends State<LoadingScreen> {
   }
 
   Widget _buildOnboardingGate(BuildContext context) {
-    final child = Platform.isWindows
+    final isDesktop = Platform.isWindows || Platform.isLinux;
+    final child = isDesktop
         ? DspControllerWindows(viewModel: widget.viewModel)
         : DSPController(viewModel: widget.viewModel);
 
-    if (Platform.isWindows) {
+    if (isDesktop) {
       return child;
     }
 
