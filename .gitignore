@@ -53,3 +53,7 @@ pubspec.lock
 lib/l10n/app_localizations*.dart
 .qoder/
 .vscode/
+
+# Linux DSP host build artifacts
+/linux/dsp_host/build/
+/linux/dsp_host/compile_commands.json

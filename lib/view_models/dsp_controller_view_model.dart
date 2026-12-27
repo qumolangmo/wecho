@@ -26,6 +26,7 @@ import '../effects/effects.dart';
 import '../platform/wcpi.dart';
 import '../platform/android/feature_android.dart';
 import '../platform/android/wcpi_android.dart';
+import '../platform/linux/wcpi_linux.dart';
 import '../platform/windows/wcpi_windows.dart';
 
 class AppError {
@@ -137,6 +138,10 @@ class DSPControllerViewModel {
   /// (invoke transport and the native -> Dart event dispatcher).
   late WCPI _wcpi;
 
+  /// Read-only access for pages outside the VM (e.g. the settings page's
+  /// playback-device picker); WCPI.instance is an unwired placeholder.
+  WCPI get wcpi => _wcpi;
+
   late SharedPreferences _prefs;
   late ConfigManager _configManager;
   Function()? onStateChanged;
@@ -190,7 +195,10 @@ class DSPControllerViewModel {
   Future<void> _initialize() async {
     // Native-coupled (Flutter + native) invokes go through WCPI; this class
     // keeps only the Flutter-side state and persistence.
-    _wcpi = Platform.isWindows ? WcpiWindows() : WcpiAndroid();
+    _wcpi = 
+      Platform.isWindows ? WcpiWindows() 
+      : Platform.isLinux ? WcpiLinux() 
+      : WcpiAndroid();
     // Native -> Dart events (recv); the dispatcher lives in wcpi.dart.
     _wcpi.installEventDispatcher(
       DspNativeCallbacks(
@@ -550,9 +558,11 @@ class DSPControllerViewModel {
       }
     }
 
-    await _fetchCaptureStatus();
+    if (Platform.isAndroid) {
+      await _fetchCaptureStatus();
+      await androidFeature.applyStartup();
+    }
     await setAutoOutputSwitch(autoOutputSwitch);
-    await androidFeature.applyStartup();
     await _fetchAutoOutput();
     await _fetchAppVersion();
     await _loadLogSettings();

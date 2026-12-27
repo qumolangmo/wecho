@@ -31,8 +31,8 @@ import 'models/app_state.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Desktop window setup (Windows only).
-  if (Platform.isWindows) {
+  // Desktop window setup (Windows / Linux share the custom title bar UI).
+  if (Platform.isWindows || Platform.isLinux) {
     await windowManager.ensureInitialized();
     const windowOptions = WindowOptions(
       size: Size(1280, 860),

@@ -25,6 +25,7 @@ import '../platform/windows/apo_maintenance_page.dart';
 import 'ai_assistant_page.dart';
 import 'effect_layout_page.dart';
 import '../view_models/dsp_controller_view_model.dart';
+import '../platform/wcpi.dart';
 import '../styles/neumorphic_styles.dart';
 import '../models/app_theme.dart';
 import '../models/app_theme_manager.dart';
@@ -44,6 +45,11 @@ class _SettingsPageState extends State<SettingsPage> {
   final TextEditingController _aiKeyController = TextEditingController();
   final TextEditingController _aiModelController = TextEditingController();
 
+  // Linux playback-device picker state (host-persisted).
+  List<WcpiOutputDevice>? _outputDevices;
+  String? _selectedOutput;
+  bool _outputLoading = false;
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +61,37 @@ class _SettingsPageState extends State<SettingsPage> {
     _aiUrlController.text = AiAssistantManager.apiUrl;
     _aiKeyController.text = AiAssistantManager.apiKey;
     _aiModelController.text = AiAssistantManager.model;
+    if (Platform.isLinux) {
+      _refreshOutputDevices();
+    }
+  }
+
+  Future<void> _refreshOutputDevices() async {
+    setState(() => _outputLoading = true);
+    final wcpi = widget.viewModel.wcpi;
+    final devices = await wcpi.listOutputDevices();
+    final selected = await wcpi.getOutputDevice();
+    if (!mounted) return;
+    setState(() {
+      _outputDevices = devices;
+      _selectedOutput = selected;
+      _outputLoading = false;
+    });
+  }
+
+  Future<void> _chooseOutputDevice(WcpiOutputDevice device) async {
+    setState(() => _selectedOutput = device.name);
+    final ok = await widget.viewModel.wcpi.setOutputDevice(device.name);
+    if (!mounted) return;
+    setState(() {
+      if (!ok) _selectedOutput = null;
+      _outputLoading = false;
+    });
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context)!.outputDeviceSetFailed)),
+      );
+    }
   }
 
   void _onViewModelStateChanged() {
@@ -138,7 +175,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ],
                 colorScheme: colorScheme,
               ),
-              if (!Platform.isWindows) ...[
+              if (Platform.isAndroid) ...[
                 const SizedBox(height: 24),
                 _buildSectionTitle(AppLocalizations.of(context)!.captureSettings, colorScheme),
                 const SizedBox(height: 12),
@@ -192,11 +229,17 @@ class _SettingsPageState extends State<SettingsPage> {
                   colorScheme: colorScheme,
                 ),
               ],
-              if (!Platform.isWindows) ...[
+              if (Platform.isAndroid) ...[
                 const SizedBox(height: 24),
                 _buildSectionTitle(AppLocalizations.of(context)!.logSettings, colorScheme),
                 const SizedBox(height: 12),
                 _buildLogSettingsCard(context, colorScheme),
+              ],
+              if (Platform.isLinux) ...[
+                const SizedBox(height: 24),
+                _buildSectionTitle(l10n.outputDevice, colorScheme),
+                const SizedBox(height: 12),
+                _buildOutputDeviceCard(context, colorScheme),
               ],
               if (Platform.isWindows) ...[
                 const SizedBox(height: 24),
@@ -631,6 +674,157 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Widget _buildOutputDeviceCard(BuildContext context, ColorScheme colorScheme) {
+    final l10n = AppLocalizations.of(context)!;
+    final baseColor = colorScheme.surface;
+    final devices = _outputDevices;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: baseColor,
+        borderRadius: BorderRadius.circular(NeumorphicStyles.radiusXLarge),
+        boxShadow: NeumorphicStyles.mainCardShadow(baseColor),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.outputDevice,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: colorScheme.onSurface,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: _outputLoading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh, size: 20),
+                  color: colorScheme.onSurfaceVariant,
+                  onPressed:
+                      _outputLoading ? null : () => _refreshOutputDevices(),
+                ),
+              ],
+            ),
+            if (devices == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  l10n.outputDeviceUnavailable,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else if (devices.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  l10n.outputDeviceEmpty,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Column(
+                  children: [
+                    for (final device in devices)
+                      InkWell(
+                        onTap: () => _chooseOutputDevice(device),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 18,
+                                height: 18,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: _selectedOutput == device.name
+                                        ? colorScheme.primary
+                                        : colorScheme.onSurfaceVariant
+                                            .withValues(alpha: 0.3),
+                                    width: 2,
+                                  ),
+                                  color: _selectedOutput == device.name
+                                      ? colorScheme.primary
+                                      : Colors.transparent,
+                                ),
+                                child: _selectedOutput == device.name
+                                    ? const Icon(Icons.check,
+                                        size: 12, color: Colors.white)
+                                    : null,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      device.description,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight:
+                                            _selectedOutput == device.name
+                                                ? FontWeight.w500
+                                                : FontWeight.normal,
+                                        color: _selectedOutput == device.name
+                                            ? colorScheme.primary
+                                            : colorScheme.onSurface,
+                                      ),
+                                    ),
+                                    Text(
+                                      device.isDefault
+                                          ? l10n.outputDeviceSystemDefault
+                                          : device.name,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: device.isDefault
+                                            ? colorScheme.primary
+                                                .withValues(alpha: 0.7)
+                                            : colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildNavigationTile({
     required IconData icon,
     required String title,
@@ -702,7 +896,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         children: [
           // Sample rate / bit depth are Android capture concepts.
-          if (!Platform.isWindows) ...[
+          if (Platform.isAndroid) ...[
             _buildDetailRow(
               AppLocalizations.of(context)!.capturePath,
               viewModel.captureMode == 'loopback'

@@ -973,7 +973,9 @@ Full host panels (drop-in, fully interactive):
    * the layout skeleton the model is shown must differ too.
    */
   static String get _kPlatformUiStyleSection =>
-      Platform.isWindows ? _kWindowsUiStyleSection : _kAndroidUiStyleSection;
+      (Platform.isWindows || Platform.isLinux)
+          ? _kWindowsUiStyleSection
+          : _kAndroidUiStyleSection;
 
   static const String _kWindowsUiStyleSection = '''
 ==== TARGET PLATFORM: WINDOWS DESKTOP ====
